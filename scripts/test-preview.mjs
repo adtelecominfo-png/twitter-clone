@@ -76,6 +76,8 @@ try {
     console.log(`PASS guest guard ${route}`);
   }
   await navigate("/login");
+  const unconfigured = await evaluate("document.body.innerText.includes('Supabase setup is not complete')");
+  if (unconfigured) {
   await evaluate(`(() => {
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
     for (const [selector,value] of [['input[type=email]','student@example.invalid'],['input[type=password]','test-password-only']]) {
@@ -88,6 +90,22 @@ try {
   const alert = await evaluate("document.querySelector('[role=alert]')?.innerText || ''");
   assert(/not connected|not been connected|not connected yet/i.test(alert), `Missing honest setup error: ${alert}`);
   console.log("PASS unconfigured login rejects rather than simulates success");
+  } else {
+    // Do not send fake credentials or create accounts against a real Auth service.
+    await navigate("/signup");
+    for (let attempt = 0; attempt < 80; attempt++) {
+      if (await evaluate("document.body.innerText.includes('Database setup is needed') || !document.querySelector('form button').disabled")) break;
+      await sleep(100);
+    }
+    const missingSchema = await evaluate("document.body.innerText.includes('Database setup is needed')");
+    if (missingSchema) {
+      assert(await evaluate("document.querySelector('form button').disabled"), "Signup should be blocked until the migration is applied");
+      console.log("PASS missing database is explained and account creation is blocked");
+    } else {
+      assert(await evaluate("!document.querySelector('form button').disabled"), "Signup is blocked without explaining why");
+      console.log("PASS connected signup form is available; no live account created");
+    }
+  }
   for (const width of [390, 320]) {
     await send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: true });
     for (const route of ["/", "/signup", "/explore", "/communities", "/safety"]) {

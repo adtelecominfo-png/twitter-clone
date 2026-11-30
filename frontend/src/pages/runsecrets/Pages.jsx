@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { FiArrowLeft, FiArrowUpRight, FiBell, FiCompass, FiLock, FiSearch, FiSettings, FiShield, FiUsers, FiZap } from "react-icons/fi";
-import { isSupabaseConfigured, useAuthActions, useCommunities, useCommunityMembership, useFeed, useFollow, useNotifications, usePeople, useProfile, useReadNotifications, useSession, useUpdateProfile } from "../../hooks/runsecrets";
+import { useAuthActions, useCommunities, useCommunityMembership, useFeed, useFollow, useNotifications, usePeople, useProfile, useReadNotifications, useSession, useUpdateProfile } from "../../hooks/runsecrets";
+import useBackendStatus from "../../hooks/useBackendStatus";
 import Avatar from "../../components/runsecrets/Avatar";
 import Brand from "../../components/runsecrets/Brand";
 import Feed, { ConnectionNotice } from "../../components/runsecrets/Feed";
@@ -142,6 +143,7 @@ function Rule({ n, title, children }) { return <article className="rounded-[20px
 
 export function AuthPage({ kind }) {
   const actions = useAuthActions();
+  const backend = useBackendStatus();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [form, setForm] = useState({ email: "", password: "", school: "" });
@@ -170,7 +172,7 @@ export function AuthPage({ kind }) {
   };
   return <div className="min-h-[100dvh] px-4 py-7 sm:px-8 sm:py-10">
     <div className="mx-auto max-w-[1080px]"><Brand/>
-      {!isSupabaseConfigured && <div className="mt-5 rounded-[18px] border border-[#f09dd3]/15 bg-[#f09dd3]/[.055] px-4 py-3"><p className="text-xs font-bold text-[#f4c2df]">Account setup isn’t connected just yet</p><p className="mt-1 text-xs leading-5 text-[#a99bab]">The campus account service needs to be connected before you can create an account or log in. Your details aren’t being stored here.</p></div>}
+      <ConnectionNotice/>
       <div className="mt-8 grid overflow-hidden rounded-[30px] border border-white/[.06] auth-panel lg:mt-12 lg:grid-cols-[1fr_.86fr]">
       <section className="relative hidden min-h-[610px] flex-col justify-between overflow-hidden p-12 lg:flex">
         <div className="absolute right-10 top-20 h-64 w-64 rounded-full border border-[#b69aff]/20"/><div className="absolute right-24 top-36 h-36 w-36 rounded-full border border-[#f09dd3]/20"/><div className="absolute right-[162px] top-[226px] h-4 w-4 rounded-full bg-[#c7f36b] shadow-[0_0_26px_rgba(199,243,107,.45)]"/>
@@ -188,7 +190,7 @@ export function AuthPage({ kind }) {
             {!signup && !forgot && !reset && <div className="text-right"><Link to="/forgot-password" className="text-xs font-semibold text-[#c1a9ef] hover:text-white">Forgot password?</Link></div>}
             {error && <p role="alert" className="rounded-xl bg-[#ff9caa]/[.08] px-3 py-2.5 text-xs leading-5 text-[#ffabb7]">{error}</p>}
             {notice && <p role="status" className="rounded-xl bg-[#c7f36b]/[.08] px-3 py-2.5 text-xs leading-5 text-[#d5edaa]">{notice}</p>}
-            <button disabled={pending} className="pill-button flex w-full items-center justify-center gap-2 rounded-[16px] bg-[#c7f36b] px-5 py-3.5 text-sm font-extrabold text-[#1b2011] disabled:opacity-55">{pending ? "One sec…" : signup ? "Create my corner" : forgot ? "Send reset link" : reset ? "Set new password" : "Log in"}<FiArrowUpRight/></button>
+            <button disabled={pending || (signup && backend.status !== "ready")} className="pill-button flex w-full items-center justify-center gap-2 rounded-[16px] bg-[#c7f36b] px-5 py-3.5 text-sm font-extrabold text-[#1b2011] disabled:opacity-55">{pending ? "One sec…" : signup ? "Create my corner" : forgot ? "Send reset link" : reset ? "Set new password" : "Log in"}<FiArrowUpRight/></button>
           </form>
           <div className="my-6 flex items-center gap-3 text-[10px] text-[#716a7d]"><span className="h-px flex-1 bg-white/[.08]"/>PRIVATE BY DESIGN, NOT A PROMISE OF INVISIBILITY<span className="h-px flex-1 bg-white/[.08]"/></div>
           <p className="text-center text-sm text-[#9d95a7]">{signup ? "Already have a corner?" : "New around here?"} <Link to={signup ? "/login" : "/signup"} className="font-extrabold text-[#c9adff] hover:text-white">{signup ? "Log in" : "Make one"}</Link></p>

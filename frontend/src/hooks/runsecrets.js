@@ -1,6 +1,8 @@
 import { createContext, createElement, useContext, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isSupabaseConfigured, requireSupabase, supabase, unwrap } from "../lib/supabase";
+import { requireDatabaseReady } from "../lib/database-readiness";
+import useBackendStatus from "./useBackendStatus";
 
 export { isSupabaseConfigured };
 const SessionContext = createContext(null);
@@ -109,7 +111,9 @@ export function useAuthActions() {
       if (error) throw error;
     },
     async signUp(email, password, school) {
-      const { data, error } = await requireSupabase().auth.signUp({
+      const db = requireSupabase();
+      await requireDatabaseReady(db);
+      const { data, error } = await db.auth.signUp({
         email: email.trim(), password,
         options: {
           data: { school: school?.trim() || "RUN campus" },
@@ -140,9 +144,10 @@ function requireUser(user) {
 
 export function useFeed({ mode = "latest", search = "", authorId = null, category = null } = {}) {
   const { user } = useSession();
-  return useQuery({
+  const backend = useBackendStatus();
+  const query = useQuery({
     queryKey: ["feed", user?.id, mode, search, authorId, category],
-    enabled: isSupabaseConfigured,
+    enabled: backend.status === "ready",
     queryFn: async () => {
       const db = requireSupabase();
       let query = db.from("posts").select(postFields);
@@ -169,6 +174,7 @@ export function useFeed({ mode = "latest", search = "", authorId = null, categor
     placeholderData: [],
     meta: { private: mode === "bookmarks" || mode === "following" },
   });
+  return { ...query, isLoading: backend.isLoading || query.isLoading };
 }
 
 export function useCreatePost() {
