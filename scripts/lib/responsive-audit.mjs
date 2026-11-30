@@ -21,7 +21,7 @@ export async function captureResponsiveAudit(browser, { postId, otherPostId, use
       await browser.waitFor("document.querySelector('.feed-frame') !== null && !document.querySelector('.feed-frame .animate-pulse')", "populated route");
       const issues = await browser.evaluate(`(() => {
         const issues=[];
-        for(const el of document.querySelectorAll('button,input:not([type=file]),textarea,select,h1,h2,p,small')){
+        for(const el of document.querySelectorAll('a[aria-label],button,input:not([type=file]),textarea,select,h1,h2,p,small')){
           if(!el.checkVisibility() || el.closest('[aria-hidden=true]'))continue;
           const r=el.getBoundingClientRect(), style=getComputedStyle(el);
           if(!r.width || !r.height)continue;

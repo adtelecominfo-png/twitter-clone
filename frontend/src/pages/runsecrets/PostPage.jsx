@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
+import { FiArrowLeft } from "react-icons/fi";
 import { usePost } from "../../hooks/runsecrets";
 import PostCard from "../../components/runsecrets/PostCard";
 import { ConnectionNotice } from "../../components/runsecrets/Feed";
@@ -21,9 +22,9 @@ export default function PostPage() {
     return () => clearTimeout(timer);
   }, [hash, loadedPostId]);
   return <section>
-    <header className="px-6 py-5 border-b border-white/10">
-      <Link to="/" className="text-xs text-[#c9adff]">← Back to Home</Link>
-      <h1 className="font-display mt-3 text-2xl font-extrabold">Post</h1>
+     <header className="reference-page-header">
+       <Link to="/" aria-label="Back" className="reference-back"><FiArrowLeft/></Link>
+       <h1 className="font-display">Thread</h1>
     </header>
     <ConnectionNotice/>
     {isLoading && <p className="p-6 text-sm text-[#9992a8]" role="status">Loading the conversation…</p>}

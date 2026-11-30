@@ -58,7 +58,7 @@ try {
   const navigate = async (route) => {
     await send("Page.navigate", { url: `${base}${route}` });
     for (let i = 0; i < 60; i++) {
-      const ready = await evaluate("document.readyState === 'complete' && document.body.innerText.length > 80").catch(() => false);
+      const ready = await evaluate("document.readyState === 'complete' && document.querySelector('.feed-frame, .auth-page, .profile-recovery, a[aria-label=\"RUNSecrets home\"]') !== null").catch(() => false);
       if (ready) { await sleep(120); return; }
       await sleep(100);
     }

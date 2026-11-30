@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { FiArrowLeft, FiArrowUpRight, FiBell, FiCompass, FiLock, FiSearch, FiSettings, FiShield, FiUsers, FiZap } from "react-icons/fi";
+import { FiArrowLeft, FiArrowUpRight, FiLock, FiSearch, FiSettings, FiShield, FiUsers, FiZap } from "react-icons/fi";
 import { useAuthActions, useCommunities, useCommunityMembership, useFeed, useFollow, useNotifications, usePeople, useProfile, useReadNotifications, useSession, useUpdateProfile } from "../../hooks/runsecrets";
 import useBackendStatus from "../../hooks/useBackendStatus";
 import Avatar from "../../components/runsecrets/Avatar";
@@ -12,7 +12,7 @@ import { safeNextPath } from "../../lib/auth-navigation";
 import { useAuthProviders } from "../../hooks/runsecrets";
 import { FcGoogle } from "react-icons/fc";
 
-const pageTop = "sticky top-0 z-20 border-b border-white/[.07] bg-[#100e16]/90 px-5 py-4 backdrop-blur-xl sm:px-7";
+const pageTop = "reference-page-header";
 const fieldClass = "field px-4 py-3 text-sm";
 
 export function HomePage() {
@@ -32,21 +32,20 @@ export function ExplorePage() {
   const { data: posts, isLoading: postsLoading, error: postsError } = useFeed({ search: query.trim() });
   const [tab, setTab] = useState("voices");
   const anyLoading = peopleLoading || postsLoading;
-  return <><header className={pageTop}><h1 className="font-display text-[21px] font-extrabold tracking-[-.055em]">Find your people</h1><p className="mt-1 text-xs text-[#898293]">Good conversations start somewhere.</p>
-    <label className="field mt-4 flex items-center gap-3 px-4 py-3"><FiSearch className="text-[#aa91d7]"/><input value={query} onChange={(e) => setQuery(e.target.value)} className="w-full bg-transparent text-sm outline-none placeholder:text-[#777083]" placeholder="Search thoughts or handles…" aria-label="Search posts and people"/>{query && <button onClick={() => setQuery("")} className="text-xs text-[#b9a5d9]">Clear</button>}</label>
-    <div className="mt-4 flex gap-2"><button onClick={() => setTab("voices")} className={`rounded-full px-4 py-2 text-xs font-bold ${tab === "voices" ? "bg-[#c9adff] text-[#251b31]" : "bg-white/[.045] text-[#aaa2b4]"}`}>Voices</button><button onClick={() => setTab("thoughts")} className={`rounded-full px-4 py-2 text-xs font-bold ${tab === "thoughts" ? "bg-[#c9adff] text-[#251b31]" : "bg-white/[.045] text-[#aaa2b4]"}`}>Thoughts</button></div>
+  return <><header className={`${pageTop} explore-page-header`}><h1 className="font-display">Explore</h1>
+    <label className="field explore-search flex items-center gap-3 px-4 py-3"><FiSearch className="shrink-0 text-[#aa91d7]"/><input value={query} onChange={(e) => setQuery(e.target.value)} className="w-full bg-transparent text-sm outline-none placeholder:text-[#777083]" placeholder="Search people or posts" aria-label="Search posts and people"/>{query && <button type="button" onClick={() => setQuery("")} className="min-h-11 text-xs text-[#b9a5d9]">Clear</button>}</label>
+    <div className="explore-tabs" role="tablist" aria-label="Search results"><button role="tab" aria-selected={tab === "voices"} onClick={() => setTab("voices")} className={tab === "voices" ? "active" : ""}>People</button><button role="tab" aria-selected={tab === "thoughts"} onClick={() => setTab("thoughts")} className={tab === "thoughts" ? "active" : ""}>Posts</button></div>
   </header>
-  {!query.trim() && <div className="mx-5 my-5 rounded-[21px] bg-[#1c1825] p-5 sm:mx-6"><div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[.14em] text-[#c9adff]"><FiCompass/> Start wandering</div><p className="mt-2 text-sm text-[#a39bab]">Search a campus handle or a phrase that’s been living rent-free in your head.</p></div>}
   {anyLoading && <div className="animate-pulse space-y-4 p-6"><div className="h-14 rounded-2xl bg-white/[.06]"/><div className="h-14 rounded-2xl bg-white/[.06]"/></div>}
   {(peopleError || postsError) && <p role="alert" className="p-6 text-sm text-[#ff9caa]">Search isn’t feeling it right now. Please try again.</p>}
   {!anyLoading && !peopleError && !postsError && tab === "voices" && (people || []).map((person) => <PersonRow key={person.id} person={person}/>)}
   {!anyLoading && !peopleError && !postsError && tab === "thoughts" && (posts || []).map((post) => <PostCard key={post.id} post={post}/>)}
-  {!anyLoading && !peopleError && !postsError && query.trim() && !(tab === "voices" ? people?.length : posts?.length) && <div className="px-7 py-16 text-center"><div className="font-display text-2xl font-extrabold tracking-[-.05em]">No signal on that one.</div><p className="mt-2 text-sm text-[#91899c]">Try a different phrase or handle.</p></div>}
+  {!anyLoading && !peopleError && !postsError && !(tab === "voices" ? people?.length : posts?.length) && <div className="px-7 py-16 text-center"><div className="font-display text-xl font-extrabold tracking-[-.05em]">{query.trim() ? "No results yet." : "Find a campus voice."}</div><p className="mt-2 text-sm text-[#91899c]">{query.trim() ? "Try a different phrase or handle." : "Search people or conversations to get started."}</p></div>}
   </>;
 }
 
 function PersonRow({ person }) {
-  return <Link to={`/profile/${person.username}`} className="flex min-w-0 items-center gap-3 border-b border-white/[.06] px-5 py-4 transition hover:bg-white/[.025] sm:px-6"><Avatar profile={person}/><span className="min-w-0 flex-1"><b className="block truncate text-sm">{person.display_name || person.username}</b><small className="person-handle block break-all text-xs text-[#898293]">@{person.username}</small>{person.bio && <span className="mt-1 block truncate text-xs text-[#b5adbd]">{person.bio}</span>}</span><FiArrowUpRight className="shrink-0 text-[#a795c4]"/></Link>;
+  return <Link to={`/profile/${person.username}`} className="person-row flex min-w-0 items-center gap-3 border-b border-white/[.06] px-5 py-4 transition hover:bg-white/[.025] sm:px-6"><Avatar profile={person}/><span className="min-w-0 flex-1"><b className="block truncate text-sm">{person.display_name || person.username}</b><small title={`@${person.username}`} aria-label={`@${person.username}`} className="person-handle block truncate text-xs text-[#898293]">@{person.username}</small>{person.bio && <span className="mt-1 block truncate text-xs text-[#b5adbd]">{person.bio}</span>}</span><FiArrowUpRight className="shrink-0 text-[#a795c4]"/></Link>;
 }
 
 export function ProfilePage() {
@@ -59,16 +58,17 @@ export function ProfilePage() {
   if (isLoading) return <ProfileSkeleton/>;
   if (error || !person) return <div className="p-8"><h1 className="font-display text-2xl font-extrabold">Can’t find that corner.</h1><p className="mt-2 text-sm text-[#91899c]">This handle may have moved, or isn’t here yet.</p><Link className="mt-5 inline-block text-sm font-bold text-[#c9adff]" to="/explore">Back to exploring →</Link></div>;
   const own = viewer?.id === person.id;
-  return <><div className={pageTop}><Link to="/" className="mb-4 inline-flex min-h-11 items-center gap-2 text-xs font-semibold text-[#a19aaa]"><FiArrowLeft/> Back to the lounge</Link><div className="profile-header-row flex items-start justify-between gap-4"><div className="flex min-w-0 items-center gap-4"><Avatar profile={person} size="lg"/><div className="profile-identity"><h1 className="font-display text-xl font-extrabold tracking-[-.04em]">{person.display_name || person.username}</h1><p className="mt-1 text-sm text-[#8b8497]">@{person.username}</p></div></div>
-    {!own && <button disabled={follow.isPending} onClick={async () => { if (!viewer) { navigate("/login"); return; } setFollowMessage(""); try { await follow.mutateAsync({ profileId: person.id, following: !person.is_following }); } catch (err) { setFollowMessage(err.message || "Could not update your orbit."); } }} className={`pill-button rounded-full px-4 py-2.5 text-xs font-extrabold ${person.is_following ? "border border-white/10 bg-white/[.05] text-[#d5cedd]" : "bg-[#c7f36b] text-[#1b2011]"}`}>{follow.isPending ? "One sec…" : person.is_following ? "In your orbit" : "Follow"}</button>}
+  return <><section className="profile-cover" aria-label="Profile banner"><Link to="/" className="profile-cover-back" aria-label="Back to home"><FiArrowLeft/></Link></section><section className="profile-intro">
+   <div className="profile-header-row flex items-start justify-between gap-4"><div className="flex min-w-0 items-start gap-4"><div className="profile-avatar-wrap"><Avatar profile={person} size="lg"/></div><div className="profile-identity"><h1 className="font-display text-xl font-extrabold tracking-[-.04em]">{person.display_name || person.username}</h1><p className="profile-full-handle">@{person.username}</p></div></div>
+    {own ? <Link to="/settings" className="profile-edit-pill">Edit profile</Link> : <button disabled={follow.isPending} onClick={async () => { if (!viewer) { navigate("/login"); return; } setFollowMessage(""); try { await follow.mutateAsync({ profileId: person.id, following: !person.is_following }); } catch (err) { setFollowMessage(err.message || "Could not update your orbit."); } }} className={`pill-button rounded-full px-4 py-2.5 text-xs font-extrabold ${person.is_following ? "border border-white/10 bg-white/[.05] text-[#d5cedd]" : "bg-[#c7f36b] text-[#1b2011]"}`}>{follow.isPending ? "One sec…" : person.is_following ? "Following" : "Follow"}</button>}
   </div>
-  <div className="mt-4 flex gap-5 text-xs text-[#a49cad]"><span><b className="text-[#f0eaf7]">{person.followers ?? 0}</b> in their orbit</span><span><b className="text-[#f0eaf7]">{person.following ?? 0}</b> following</span></div>
   {person.bio && <p className="mt-4 max-w-xl text-sm leading-6 text-[#d3ccd9]">{person.bio}</p>}
   {person.school && <p className="mt-2 text-xs text-[#938c9d]">{person.school}</p>}
+  {person.created_at && <p className="profile-joined">Joined {new Date(person.created_at).toLocaleDateString(undefined, { month: "long", year: "numeric" })}</p>}
+  <div className="profile-counts"><span><b>{person.followers ?? 0}</b> followers</span><span><b>{person.following ?? 0}</b> following</span></div>
   {followMessage && <p role="alert" className="mt-3 text-xs text-[#ff9caa]">{followMessage}</p>}
-  {own && <Link to="/settings" className="mt-4 inline-flex items-center gap-2 rounded-full border border-white/10 px-4 py-2 text-xs font-bold text-[#d0c5df] hover:bg-white/[.05]"><FiSettings/>Edit my corner</Link>}
   <div className="mt-5 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.16em] text-[#c7f36b]"><span className="h-1.5 w-1.5 rounded-full bg-[#c7f36b]"/> Public corner · no email shown</div>
-   </div><Feed mode="latest" authorId={person.id} title="Their thoughts" subtitle="The things they’ve put out there."/></>;
+   </section><div className="profile-timeline-label">Posts</div><Feed mode="latest" authorId={person.id} showHeader={false}/></>;
 }
 function ProfileSkeleton() { return <div className="animate-pulse p-7"><div className="h-8 w-36 rounded bg-white/[.06]"/><div className="mt-7 h-20 rounded-2xl bg-white/[.06]"/><div className="mt-5 h-32 rounded-2xl bg-white/[.04]"/></div>; }
 
@@ -78,7 +78,7 @@ export function CommunitiesPage() {
   const { profile } = useSession();
   const navigate = useNavigate();
   const [membershipError, setMembershipError] = useState("");
-  return <><header className={pageTop}><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-[15px] bg-[#b69aff]/10 text-[#c9adff]"><FiUsers/></span><div><h1 className="font-display text-[21px] font-extrabold tracking-[-.055em]">Circles</h1><p className="mt-1 text-xs text-[#898293]">Tiny corners for very specific things.</p></div></div></header>
+  return <><header className={pageTop}><h1 className="font-display">Communities</h1></header>
     {isLoading && <div className="animate-pulse space-y-4 p-6">{[0,1,2].map((n) => <div key={n} className="h-28 rounded-[20px] bg-white/[.05]"/>)}</div>}
     {error && <div className="p-7 text-sm text-[#ff9caa]">Circles didn’t load. <button onClick={() => refetch()} className="font-bold underline">Try again</button></div>}
     {!isLoading && !error && !communities?.length && <div className="px-7 py-16 text-center"><FiUsers className="mx-auto text-3xl text-[#b69aff]"/><h2 className="font-display mt-4 text-xl font-extrabold">No circles yet.</h2><p className="mt-2 text-sm text-[#91899c]">The best ones start with a shared “wait, you too?”</p></div>}
@@ -93,10 +93,10 @@ export function NotificationsPage() {
   const markedRef = useRef(false);
   const markRead = readAll.mutateAsync;
   useEffect(() => { if (!markedRef.current && notifications?.some((item) => !item.read)) { markedRef.current = true; markRead().catch(() => { markedRef.current = false; }); } }, [notifications, markRead]);
-  return <><header className={pageTop}><div className="flex items-center justify-between"><div><h1 className="font-display text-[21px] font-extrabold tracking-[-.055em]">Your pings</h1><p className="mt-1 text-xs text-[#898293]">The little signs you’re not talking to a void.</p></div><FiBell className="text-[#c9adff]"/></div></header>
-    {isLoading && <div className="animate-pulse space-y-4 p-6">{[0,1,2].map((n) => <div key={n} className="h-16 rounded-2xl bg-white/[.05]"/>)}</div>}
+  return <><header className={pageTop}><h1 className="font-display">Notifications</h1></header>
+     {isLoading && <div aria-label="Loading notifications" className="animate-pulse space-y-4 p-6">{[0,1,2].map((n) => <div key={n} className="h-16 border-b border-white/[.06] bg-white/[.025]"/>)}</div>}
     {error && <div className="p-7 text-sm text-[#ff9caa]">Pings aren’t loading. <button onClick={() => refetch()} className="font-bold underline">Try again</button></div>}
-    {!isLoading && !error && !notifications?.length && <div className="px-7 py-16 text-center"><span className="mx-auto grid h-14 w-14 place-items-center rounded-[20px] bg-[#b69aff]/10 text-[#c9adff]"><FiBell size={22}/></span><h2 className="font-display mt-5 text-xl font-extrabold">All caught up-ish.</h2><p className="mt-2 text-sm text-[#91899c]">When someone interacts with your corner, you’ll see it here.</p></div>}
+     {!isLoading && !error && !notifications?.length && <div className="notification-empty"><h2 className="font-display">No notifications yet</h2><p>When someone interacts with your corner, you’ll see it here.</p></div>}
     {(notifications || []).map((item) => <Link key={item.id} to={item.post_id ? `/post/${item.post_id}` : item.actor?.username ? `/profile/${item.actor.username}` : "/"} className={`flex min-w-0 items-center gap-3 border-b border-white/[.06] px-5 py-4 hover:bg-white/[.025] sm:px-6 ${item.read ? "" : "bg-[#b69aff]/[.035]"}`}><Avatar profile={item.actor} size="sm"/><p className="min-w-0 flex-1 break-words text-sm leading-6"><b className="break-all">{item.actor?.display_name || item.actor?.username || "Someone"}</b> {notificationText(item.kind)}</p><small className="shrink-0 text-[10px] text-[#81798d]">{new Date(item.created_at).toLocaleDateString()}</small>{!item.read && <span aria-label="Unread" className="h-2 w-2 shrink-0 rounded-full bg-[#c7f36b]"/>}</Link>)}
   </>;
 }
@@ -117,21 +117,21 @@ export function SettingsPage() {
   const save = async (event) => { event.preventDefault(); setNotice(""); setNoticeError(false); try { await updateProfile.mutateAsync(form); await refresh(); setNotice("Your corner is updated."); } catch (error) { setNoticeError(true); setNotice(error.message || "Could not save your profile."); } };
   const updatePass = async (event) => { event.preventDefault(); setNotice(""); setNoticeError(false); setPasswordPending(true); try { await auth.updatePassword(password); setPassword(""); setNotice("Password updated."); } catch (error) { setNoticeError(true); setNotice(error.message || "Could not update password."); } finally { setPasswordPending(false); } };
   const logout = async () => { setSigningOut(true); try { await signOut(); navigate("/"); } catch { setNoticeError(true); setNotice("Could not sign out right now."); setSigningOut(false); } };
-  return <><header className={pageTop}><h1 className="font-display text-[21px] font-extrabold tracking-[-.055em]">Your settings</h1><p className="mt-1 text-xs text-[#898293]">Make your corner feel like yours.</p></header>
-    <form onSubmit={save} className="space-y-4 border-b border-white/[.07] px-5 py-6 sm:px-7"><div className="settings-identity flex gap-3"><Avatar profile={profile}/><div className="settings-identity-copy"><p className="settings-identity-handle text-sm font-bold">{profile?.username ? `@${profile.username}` : "Your handle"}</p><p className="mt-1 text-xs leading-5 text-[#898293]">Your public handle stays separate from your email.</p></div></div>
+  return <><header className={pageTop}><h1 className="font-display">Settings</h1></header>
+     <form onSubmit={save} className="settings-section space-y-4 border-b border-white/[.07] px-5 py-6 sm:px-7"><h2 className="settings-section-title">Account</h2><div className="settings-identity flex gap-3"><Avatar profile={profile}/><div className="settings-identity-copy"><p className="settings-identity-handle text-sm font-bold">{profile?.username ? `@${profile.username}` : "Your handle"}</p><p className="mt-1 text-xs leading-5 text-[#898293]">Your public handle stays separate from your email.</p></div></div>
       <label className="block text-xs font-bold text-[#c5bdce]">Display name<input required className={`${fieldClass} mt-2`} maxLength={40} value={form.display_name} onChange={(e) => setForm({ ...form, display_name: e.target.value })} placeholder="What should people call you?"/></label>
       <label className="block text-xs font-bold text-[#c5bdce]">A little about you<textarea className={`${fieldClass} mt-2 min-h-24 resize-y`} maxLength={180} value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} placeholder="A sentence, an interest, a mood…"/></label>
       <label className="block text-xs font-bold text-[#c5bdce]">Campus / school<input required className={`${fieldClass} mt-2`} maxLength={100} value={form.school} onChange={(e) => setForm({ ...form, school: e.target.value })} placeholder="Your campus"/></label>
       <button disabled={updateProfile.isPending} className="pill-button rounded-full bg-[#c7f36b] px-5 py-3 text-xs font-extrabold text-[#1b2011] disabled:opacity-50">{updateProfile.isPending ? "Saving…" : "Save my corner"}</button>
     </form>
-    <form onSubmit={updatePass} className="space-y-3 border-b border-white/[.07] px-5 py-6 sm:px-7"><h2 className="flex items-center gap-2 font-display font-extrabold"><FiLock className="text-[#c9adff]"/> Password check-in</h2><p className="text-xs leading-5 text-[#898293]">Choose a new password for your account.</p><PasswordInput autoComplete="new-password" minLength={8} required className={fieldClass} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" aria-label="New password"/><button disabled={!password || passwordPending} className="rounded-full border border-white/10 px-4 py-2.5 text-xs font-bold text-[#d5c9e7] disabled:opacity-40">{passwordPending ? "Updating…" : "Update password"}</button></form>
+     <form onSubmit={updatePass} className="settings-section space-y-3 border-b border-white/[.07] px-5 py-6 sm:px-7"><h2 className="settings-section-title flex items-center gap-2"><FiLock className="text-[#c9adff]"/>Password</h2><p className="text-xs leading-5 text-[#898293]">Choose a new password for your account.</p><PasswordInput autoComplete="new-password" minLength={8} required className={fieldClass} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" aria-label="New password"/><button disabled={!password || passwordPending} className="rounded-full border border-white/10 px-4 py-2.5 text-xs font-bold text-[#d5c9e7] disabled:opacity-40">{passwordPending ? "Updating…" : "Update password"}</button></form>
     <div className="px-5 py-6 sm:px-7"><p aria-live="polite" className={`mb-4 text-xs ${noticeError ? "text-[#ff9caa]" : "text-[#c7f36b]"}`}>{notice}</p><button onClick={logout} disabled={signingOut} className="rounded-full border border-[#ff9caa]/20 px-4 py-2.5 text-xs font-bold text-[#ffabb7] hover:bg-[#ff9caa]/[.06] disabled:opacity-50">{signingOut ? "Signing out…" : "Sign out"}</button></div>
   </>;
 }
 
 export function SafetyPage() {
   return <><header className={pageTop}><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-[15px] bg-[#c7f36b]/10 text-[#c7f36b]"><FiShield/></span><div><h1 className="font-display text-[21px] font-extrabold tracking-[-.055em]">The house rules</h1><p className="mt-1 text-xs text-[#898293]">A real space means looking out for each other.</p></div></div></header>
-    <div className="space-y-4 px-5 py-6 sm:px-7">
+     <div className="safety-rules space-y-4 px-5 py-6 sm:px-7">
       <Rule n="01" title="Pseudonymous, not invisible">Handles keep your real name off your public profile. This isn’t a guarantee of absolute anonymity or encryption. Don’t post details that identify you or someone else.</Rule>
       <Rule n="02" title="Candid doesn’t mean cruel">No harassment, threats, hate, doxxing, or targeting someone for who they are. Critique ideas; don’t make people unsafe.</Rule>
       <Rule n="03" title="Pause before you post">Don’t share private photos, personal contact details, or another person’s story without consent. Content notes help, but they can’t undo a screenshot.</Rule>

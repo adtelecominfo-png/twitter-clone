@@ -139,6 +139,9 @@ export default function Shell({ children }) {
           <NavLink to="/bookmarks" className={({ isActive }) => isActive ? "active" : ""} onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}><FiBookmark/>Bookmarks</NavLink>
           <NavLink to="/safety" className={({ isActive }) => isActive ? "active" : ""} onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}><FiShield/>Safety</NavLink>
           <NavLink to="/settings" className={({ isActive }) => isActive ? "active" : ""} onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}><FiSettings/>Settings</NavLink>
+           {!profile && <NavLink to="/login" onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}>Log in</NavLink>}
+           {!profile && <NavLink to="/signup" onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}>Sign up</NavLink>}
+           <div className="more-brand"><Brand compact/></div>
         </div>
       </details>
     </nav>

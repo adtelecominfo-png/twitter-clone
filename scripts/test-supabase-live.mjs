@@ -6,6 +6,7 @@ import { openPreviewBrowser } from "./lib/preview-browser.mjs";
 import { captureResponsiveAudit, captureGuestResponsiveAudit } from "./lib/responsive-audit.mjs";
 import { checkCommentThreads } from "./lib/comment-thread-checks.mjs";
 import { checkComposeDialog } from "./lib/compose-dialog-checks.mjs";
+import { checkReferenceLayout } from "./lib/reference-layout-checks.mjs";
 
 // Explicitly opt in: creates two confirmed test accounts without sending mail,
 // exercises the configured project, and removes every test account and upload.
@@ -189,6 +190,7 @@ try {
       statesOnly: Boolean(process.env.RUN_RESPONSIVE_STATES_ONLY),
     });
   }
+  await checkReferenceLayout(browser, {postId:uiPost.id,username:profiles.find(profile => profile.id === a.id).username});
   for (const width of [320, 390, 768, 1024, 1280, 1440]) {
     await browser.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width <= 680 });
     for (const route of ["/", `/post/${uiPost.id}`, "/settings"]) {

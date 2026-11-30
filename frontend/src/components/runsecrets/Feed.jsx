@@ -29,12 +29,12 @@ export function ConnectionNotice() {
   </div>;
 }
 
-export default function Feed({ mode = "latest", search = "", authorId = null, category = null, showHeader = true, showNotice = true, title, subtitle }) {
+export default function Feed({ mode = "latest", search = "", authorId = null, category = null, showHeader = true, showNotice = true, title }) {
   const { data: posts, isLoading, error, refetch } = useFeed({ mode, search, authorId, category });
   const { status } = useBackendStatus();
   return <>
-    {showHeader && <header className="feed-heading border-b border-white/[.07] px-5 py-4 sm:px-7">
-      <div className="feed-heading-copy"><h1 className="font-display text-[21px] font-extrabold tracking-[-.055em]">{title || "The lounge"}</h1>{subtitle && <p className="mt-1 text-xs text-[#898293]">{subtitle}</p>}</div>
+    {showHeader && <header className="reference-page-header feed-heading">
+      <div className="feed-heading-copy"><h1 className="font-display">{title || "The lounge"}</h1></div>
     </header>}
     {showNotice && <ConnectionNotice />}
     {error && <div className="mx-5 my-5 rounded-[18px] border border-[#ff9caa]/20 bg-[#ff9caa]/[.06] p-4 sm:mx-6"><p className="text-sm font-bold text-[#ffb4be]">Couldn’t load this corner.</p><p className="mt-1 text-xs text-[#b39ba4]">Try again in a moment. Your connection might be having a day.</p><button onClick={() => refetch()} className="mt-3 flex items-center gap-2 text-xs font-bold text-[#e4c6ff]"><FiRefreshCw/>Try again</button></div>}

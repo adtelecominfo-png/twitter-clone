@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FiX } from "react-icons/fi";
 import Composer from "./Composer";
 
 export default function ComposeDialog({ open, onClose }) {
@@ -35,11 +34,7 @@ export default function ComposeDialog({ open, onClose }) {
     onClick={(event) => { if (event.target === dialogRef.current) close(); }}
   >
     <div className="compose-dialog-panel">
-      <header className="compose-dialog-heading">
-        <div><p className="eyebrow">RUNSecrets / your corner</p><h2 id="compose-dialog-title" className="font-display">Create a post</h2></div>
-        <button type="button" className="compose-dialog-close" aria-label="Close" onClick={close} disabled={sending}><FiX size={19}/></button>
-      </header>
-      <Composer onSendingChange={updateSending} onPublished={() => { setSending(false); dialogRef.current?.close(); }}/>
+      <Composer onClose={close} onSendingChange={updateSending} onPublished={() => { setSending(false); dialogRef.current?.close(); }}/>
     </div>
   </dialog>;
 }

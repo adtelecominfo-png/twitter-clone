@@ -77,7 +77,7 @@ export async function openPreviewBrowser(base) {
       send, evaluate, waitFor, close, exceptions, serverErrors,
       async navigate(route) {
         await send("Page.navigate", { url: `${base}${route}` });
-        await waitFor("document.readyState === 'complete' && document.body.innerText.length > 80", "page render");
+        await waitFor("document.readyState === 'complete' && document.querySelector('.feed-frame, .auth-page, .profile-recovery, a[aria-label=\"RUNSecrets home\"]') !== null", "page render");
       },
       async fill(selector, value) {
         await evaluate(`(() => {
