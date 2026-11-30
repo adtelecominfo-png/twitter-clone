@@ -1,18 +1,18 @@
 import { useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
-import { FiHome, FiCompass, FiTrendingUp, FiZap, FiUsers, FiBookmark, FiBell, FiUser, FiSettings, FiShield, FiPlus, FiRefreshCw } from "react-icons/fi";
+import { FiHome, FiCompass, FiTrendingUp, FiZap, FiUsers, FiBookmark, FiBell, FiUser, FiSettings, FiShield, FiPlus, FiRefreshCw, FiMoreHorizontal } from "react-icons/fi";
 import { useSession } from "../../hooks/runsecrets";
 import Brand from "./Brand";
 import Avatar from "./Avatar";
 
 const links = [
-  { to: "/", label: "The lounge", icon: FiHome, end: true },
+  { to: "/", label: "Home", icon: FiHome, end: true },
   { to: "/explore", label: "Explore", icon: FiCompass },
-  { to: "/trending", label: "Campus buzz", icon: FiTrendingUp },
+  { to: "/trending", label: "Trending", icon: FiTrendingUp },
   { to: "/confessions", label: "Confessions", icon: FiZap },
-  { to: "/communities", label: "Circles", icon: FiUsers },
-  { to: "/bookmarks", label: "Saved", icon: FiBookmark, private: true },
-  { to: "/notifications", label: "Pings", icon: FiBell, private: true },
+  { to: "/communities", label: "Communities", icon: FiUsers },
+  { to: "/bookmarks", label: "Bookmarks", icon: FiBookmark, private: true },
+  { to: "/notifications", label: "Notifications", icon: FiBell, private: true },
 ];
 
 function NavItems({ mobile = false }) {
@@ -23,25 +23,25 @@ function NavItems({ mobile = false }) {
     links[6],
     { to: profile ? `/profile/${profile.username}` : "/login", label: "Profile", icon: FiUser },
   ] : links;
-  return <nav aria-label={mobile ? "Mobile navigation" : "Main navigation"} className={mobile ? "mobile-links" : "topnav"}>
+  return <nav aria-label={mobile ? "Mobile navigation" : "Main navigation"} className={mobile ? "mobile-links" : "side-links"}>
     {items.map(({ to, label, icon: Icon, end, private: needsAccount }) => (
       <NavLink key={to} to={to} end={end} aria-label={label} className={({ isActive }) => `nav-chip ${isActive ? "active" : ""} ${needsAccount && !profile ? "opacity-75" : ""}`}>
-        <Icon size={mobile ? 19 : 15} strokeWidth={1.9} />
+        <Icon size={mobile ? 19 : 20} strokeWidth={1.9} />
         {!mobile && <span>{label}</span>}
       </NavLink>
     ))}
-    {!mobile && profile && <NavLink to={`/profile/${profile.username}`} aria-label="My corner" className={({ isActive }) => `nav-chip ${isActive ? "active" : ""}`}><FiUser size={15}/><span>My corner</span></NavLink>}
+    {!mobile && profile && <NavLink to={`/profile/${profile.username}`} aria-label="Profile" className={({ isActive }) => `nav-chip ${isActive ? "active" : ""}`}><FiUser size={20}/><span>Profile</span></NavLink>}
   </nav>;
 }
 
 function SideNotes() {
   return <aside className="right-rail">
-    <div className="campus-note relative overflow-hidden rounded-[26px] p-6">
+    <div className="campus-note relative overflow-hidden rounded-[24px] p-5">
       <div className="absolute -right-8 -top-8 h-32 w-32 rounded-full bg-[#b69aff]/10 blur-2xl" />
       <div className="relative flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[#c7f36b] shadow-[0_0_14px_rgba(199,243,107,.55)]"/><span className="text-[10px] font-bold uppercase tracking-[.19em] text-[#c7f36b]">Your corner of campus</span></div>
-      <h2 className="font-display mt-5 text-[27px] font-extrabold leading-[1.02] tracking-[-.06em]">Say it like<br/>you mean it.</h2>
-      <p className="mt-3 text-sm leading-6 text-[#a49caf]">The unfiltered bits, the half-formed thoughts, and the “is it just me?” moments.</p>
-      <div className="mt-5 flex flex-wrap gap-2"><span className="rounded-full bg-[#b69aff]/10 px-3 py-1.5 text-[10px] text-[#d4c2ff]">no public real names</span><span className="rounded-full bg-[#f09dd3]/10 px-3 py-1.5 text-[10px] text-[#f3b9df]">keep it kind-ish</span></div>
+      <h2 className="font-display mt-4 text-[24px] font-extrabold leading-[1.02] tracking-[-.06em]">Your campus.<br/>Your voice.</h2>
+      <p className="mt-3 text-sm leading-6 text-[#a49caf]">A place for half-formed questions, quick observations, and thoughts you’d rather share under a pseudonym.</p>
+      <div className="mt-4 flex flex-wrap gap-2"><span className="rounded-full bg-[#b69aff]/10 px-3 py-1.5 text-[10px] text-[#d4c2ff]">pseudonymous by default</span><span className="rounded-full bg-[#f09dd3]/10 px-3 py-1.5 text-[10px] text-[#f3b9df]">keep it kind</span></div>
       <div className="absolute bottom-4 right-5 font-display text-[68px] font-extrabold leading-none text-white/[.035]">RS</div>
     </div>
     <div className="mt-4 rounded-[22px] border border-white/[.055] bg-white/[.015] px-5 py-4">
@@ -92,7 +92,6 @@ export default function Shell({ children }) {
     <header className="brandbar">
       <div className="brandbar-inner">
         <Brand/>
-        <NavItems/>
         <div className="brandbar-actions">
           {profile ? <>
             <Link to="/#post-composer" aria-label="Write a thought" className="pill-button compose-link"><FiPlus size={16}/><span>Drop a thought</span></Link>
@@ -105,13 +104,43 @@ export default function Shell({ children }) {
         </div>
       </div>
     </header>
-    <nav aria-label="More campus spaces" className="mobile-shortcuts">
-      {[links[2], links[3], links[4], links[5]].map(({ to, label }) => <NavLink key={to} to={to} className={({ isActive }) => `nav-chip ${isActive ? "active" : ""}`}>{label}</NavLink>)}
-    </nav>
-    <div className="conversation-layout">
-      <main className="feed-frame">{children}</main>
-      <SideNotes/>
+    <div className="shell-layout">
+      <aside className="left-sidebar" aria-label="RUNSecrets navigation">
+        <div className="sidebar-brand"><Brand/></div>
+        <NavItems/>
+        <Link to={profile ? "/#post-composer" : "/signup"} className="sidebar-compose">
+          <FiPlus size={18}/><span>{profile ? "Post a thought" : "Join RUNSecrets"}</span>
+        </Link>
+        <div className="sidebar-footer">
+          {profile && <Link to={`/profile/${profile.username}`} className="sidebar-account"><Avatar profile={profile} size="sm"/><span><strong>{profile.display_name || profile.username}</strong><small>@{profile.username}</small></span></Link>}
+          <div className="sidebar-utility">
+            <NavLink to="/safety" aria-label="Safety" className={({ isActive }) => `nav-chip ${isActive ? "active" : ""}`}><FiShield size={18}/><span>Safety</span></NavLink>
+            <NavLink to="/settings" aria-label="Settings" className={({ isActive }) => `nav-chip ${isActive ? "active" : ""}`}><FiSettings size={18}/><span>Settings</span></NavLink>
+          </div>
+          {!profile && <div className="sidebar-guest"><Link to="/login" className="quiet-link">Log in</Link><Link to="/signup" className="pill-button join-link">Sign up</Link></div>}
+        </div>
+      </aside>
+      <div className="shell-content">
+        <div className="conversation-layout">
+          <main className="feed-frame">{children}</main>
+          <SideNotes/>
+        </div>
+      </div>
     </div>
-    <div className="mobile-nav"><NavItems mobile/></div>
+    <nav className="mobile-nav" aria-label="Mobile navigation">
+      <NavItems mobile/>
+      <details className="mobile-more">
+        <summary aria-label="More destinations"><FiMoreHorizontal size={20}/><span>More</span></summary>
+        <div className="more-menu">
+          <p>More spaces</p>
+          <NavLink to="/trending" className={({ isActive }) => isActive ? "active" : ""} onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}><FiTrendingUp/>Trending</NavLink>
+          <NavLink to="/confessions" className={({ isActive }) => isActive ? "active" : ""} onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}><FiZap/>Confessions</NavLink>
+          <NavLink to="/communities" className={({ isActive }) => isActive ? "active" : ""} onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}><FiUsers/>Communities</NavLink>
+          <NavLink to="/bookmarks" className={({ isActive }) => isActive ? "active" : ""} onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}><FiBookmark/>Bookmarks</NavLink>
+          <NavLink to="/safety" className={({ isActive }) => isActive ? "active" : ""} onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}><FiShield/>Safety</NavLink>
+          <NavLink to="/settings" className={({ isActive }) => isActive ? "active" : ""} onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}><FiSettings/>Settings</NavLink>
+        </div>
+      </details>
+    </nav>
   </div>;
 }

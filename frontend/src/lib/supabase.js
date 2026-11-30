@@ -26,3 +26,13 @@ export function unwrap({ data, error }) {
   if (error) throw new Error(error.message);
   return data;
 }
+
+export async function getAuthProviders() {
+  if (!isSupabaseConfigured) return { google: false };
+  const response = await fetch(`${url.replace(/\/$/, "")}/auth/v1/settings`, {
+    headers: { apikey: key },
+  });
+  if (!response.ok) throw new Error("Sign-in options could not be loaded. Please try again.");
+  const settings = await response.json();
+  return { google: settings.external?.google === true };
+}

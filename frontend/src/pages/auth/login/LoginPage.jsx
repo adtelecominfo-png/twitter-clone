@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 
 import XSvg from "../../../components/svgs/X";
+import PasswordInput from "../../../components/common/PasswordInput";
 
 import { MdOutlineMail } from "react-icons/md";
 import { MdPassword } from "react-icons/md";
@@ -78,8 +79,8 @@ const LoginPage = () => {
 
 					<label className='input input-bordered rounded flex items-center gap-2'>
 						<MdPassword />
-						<input
-							type='password'
+<PasswordInput
+containerClassName='flex-1'
 							className='grow'
 							placeholder='Password'
 							name='password'

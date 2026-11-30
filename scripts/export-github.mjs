@@ -11,7 +11,7 @@ const entries = [
   "frontend/package.json", "frontend/package-lock.json",
   "frontend/vite.config.js", "frontend/tailwind.config.js",
   "frontend/postcss.config.js", "frontend/.eslintrc.cjs",
-  "frontend/.env.example", "supabase/migrations", "supabase/README.md", "LICENSE",
+  "frontend/.env.example", "supabase/migrations", "supabase/templates", "supabase/README.md", "LICENSE",
 ];
 for (const entry of entries) {
   const target = path.join(out, entry);

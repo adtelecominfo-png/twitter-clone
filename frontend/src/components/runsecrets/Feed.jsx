@@ -34,8 +34,8 @@ export default function Feed({ mode = "latest", search = "", authorId = null, ca
   const { data: posts, isLoading, error, refetch } = useFeed({ mode, search, authorId, category });
   const { status } = useBackendStatus();
   return <>
-    {showHeader && <header className="border-b border-white/[.07] px-5 py-4 sm:px-7">
-      <div className="flex items-center justify-between"><div><h1 className="font-display text-[21px] font-extrabold tracking-[-.055em]">{title || "The lounge"}</h1>{subtitle && <p className="mt-1 text-xs text-[#898293]">{subtitle}</p>}</div><span className="acid-chip rounded-full px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-[.12em]">your campus, your voice</span></div>
+    {showHeader && <header className="feed-heading border-b border-white/[.07] px-5 py-4 sm:px-7">
+      <div className="feed-heading-copy"><h1 className="font-display text-[21px] font-extrabold tracking-[-.055em]">{title || "The lounge"}</h1>{subtitle && <p className="mt-1 text-xs text-[#898293]">{subtitle}</p>}</div>
     </header>}
     {showNotice && <ConnectionNotice />}
     {showComposer && <Composer initialCategory={category || "post"}/>}

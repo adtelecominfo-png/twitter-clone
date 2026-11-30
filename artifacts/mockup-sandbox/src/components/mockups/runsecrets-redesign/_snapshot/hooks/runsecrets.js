@@ -3,7 +3,9 @@ const query = { data: [], isLoading: false, error: null, refetch: async () => {}
 const mutation = { isPending: false, error: null, mutateAsync: async () => { throw new Error("This canvas is a visual reference. Open the running app to use your account."); } };
 export const isSupabaseConfigured = false;
 export const useSession = () => ({user:null,profile:null,loading:false,configured:false,error:null,refresh:async()=>{},signOut:async()=>{}});
-export const useAuthActions = () => ({signIn:mutation.mutateAsync,signUp:mutation.mutateAsync,resetPassword:mutation.mutateAsync,updatePassword:mutation.mutateAsync});
+export const useAuthActions = () => ({signIn:mutation.mutateAsync,signUp:mutation.mutateAsync,resetPassword:mutation.mutateAsync,updatePassword:mutation.mutateAsync,signInWithGoogle:mutation.mutateAsync});
+export const useAuthProviders = () => ({...query,data:{google:false}});
+export const usePostComments = () => ({...query,data:{pages:[]},hasNextPage:false,isFetchingNextPage:false,fetchNextPage:async()=>{}});
 export const useFeed = () => query;
 export const usePeople = () => query;
 export const useProfile = () => ({...query,data:null});

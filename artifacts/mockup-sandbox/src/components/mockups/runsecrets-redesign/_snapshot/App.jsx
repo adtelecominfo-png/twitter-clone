@@ -3,6 +3,8 @@ import { useEffect } from "react";
 import { useSession } from "./hooks/runsecrets";
 import Shell from "./components/runsecrets/Shell";
 import PostPage from "./pages/runsecrets/PostPage";
+import HomePage from "./pages/home/HomePage";
+import AuthCallback from "./pages/runsecrets/AuthCallback";
 import {
   AuthPage,
   CommunitiesPage,
@@ -12,7 +14,6 @@ import {
   ProfilePage,
   SafetyPage,
   SettingsPage,
-  WelcomePage,
 } from "./pages/runsecrets/Pages";
 
 function LoadingScreen() {
@@ -50,8 +51,9 @@ function App() {
     <Route path="/signup" element={<AuthPage kind="signup"/>}/>
     <Route path="/forgot-password" element={<AuthPage kind="forgot"/>}/>
     <Route path="/reset-password" element={<AuthPage kind="reset"/>}/>
+    <Route path="/auth/callback" element={<AuthCallback/>}/>
 
-    <Route path="/" element={<ShellRoute><WelcomePage/></ShellRoute>}/>
+    <Route path="/" element={<ShellRoute><HomePage/></ShellRoute>}/>
     <Route path="/explore" element={<ShellRoute><ExplorePage/></ShellRoute>}/>
     <Route path="/post/:postId" element={<ShellRoute><PostPage/></ShellRoute>}/>
     <Route path="/trending" element={<ShellRoute><FeedPage mode="trending" title="Campus buzz" subtitle="The conversations picking up around campus."/></ShellRoute>}/>

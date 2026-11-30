@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import useUpdateUserProfile from "../../hooks/useUpdateUserProfile";
+import PasswordInput from "../../components/common/PasswordInput";
 
 const EditProfileModal = ({ authUser }) => {
 	const [formData, setFormData] = useState({
@@ -86,16 +87,16 @@ const EditProfileModal = ({ authUser }) => {
 							/>
 						</div>
 						<div className='flex flex-wrap gap-2'>
-							<input
-								type='password'
+<PasswordInput
+containerClassName='flex-1'
 								placeholder='Current Password'
 								className='flex-1 input border border-gray-700 rounded p-2 input-md'
 								value={formData.currentPassword}
 								name='currentPassword'
 								onChange={handleInputChange}
 							/>
-							<input
-								type='password'
+<PasswordInput
+containerClassName='flex-1'
 								placeholder='New Password'
 								className='flex-1 input border border-gray-700 rounded p-2 input-md'
 								value={formData.newPassword}

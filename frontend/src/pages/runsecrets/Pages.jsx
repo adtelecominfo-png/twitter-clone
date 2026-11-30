@@ -8,6 +8,10 @@ import Brand from "../../components/runsecrets/Brand";
 import Feed, { ConnectionNotice } from "../../components/runsecrets/Feed";
 import Composer from "../../components/runsecrets/Composer";
 import PostCard from "../../components/runsecrets/PostCard";
+import PasswordInput from "../../components/common/PasswordInput";
+import { safeNextPath } from "../../lib/auth-navigation";
+import { useAuthProviders } from "../../hooks/runsecrets";
+import { FcGoogle } from "react-icons/fc";
 
 const pageTop = "sticky top-0 z-20 border-b border-white/[.07] bg-[#100e16]/90 px-5 py-4 backdrop-blur-xl sm:px-7";
 const fieldClass = "field px-4 py-3 text-sm";
@@ -43,7 +47,7 @@ export function ExplorePage() {
 }
 
 function PersonRow({ person }) {
-  return <Link to={`/profile/${person.username}`} className="flex items-center gap-3 border-b border-white/[.06] px-5 py-4 transition hover:bg-white/[.025] sm:px-6"><Avatar profile={person}/><span className="min-w-0 flex-1"><b className="block truncate text-sm">{person.display_name || person.username}</b><small className="text-xs text-[#898293]">@{person.username}</small>{person.bio && <span className="mt-1 block truncate text-xs text-[#b5adbd]">{person.bio}</span>}</span><FiArrowUpRight className="text-[#a795c4]"/></Link>;
+  return <Link to={`/profile/${person.username}`} className="flex min-w-0 items-center gap-3 border-b border-white/[.06] px-5 py-4 transition hover:bg-white/[.025] sm:px-6"><Avatar profile={person}/><span className="min-w-0 flex-1"><b className="block truncate text-sm">{person.display_name || person.username}</b><small className="person-handle block break-all text-xs text-[#898293]">@{person.username}</small>{person.bio && <span className="mt-1 block truncate text-xs text-[#b5adbd]">{person.bio}</span>}</span><FiArrowUpRight className="shrink-0 text-[#a795c4]"/></Link>;
 }
 
 export function ProfilePage() {
@@ -56,7 +60,7 @@ export function ProfilePage() {
   if (isLoading) return <ProfileSkeleton/>;
   if (error || !person) return <div className="p-8"><h1 className="font-display text-2xl font-extrabold">Can’t find that corner.</h1><p className="mt-2 text-sm text-[#91899c]">This handle may have moved, or isn’t here yet.</p><Link className="mt-5 inline-block text-sm font-bold text-[#c9adff]" to="/explore">Back to exploring →</Link></div>;
   const own = viewer?.id === person.id;
-  return <><div className={pageTop}><Link to="/" className="mb-4 inline-flex items-center gap-2 text-xs font-semibold text-[#a19aaa]"><FiArrowLeft/> Back to the lounge</Link><div className="flex items-start justify-between gap-4"><div className="flex items-center gap-4"><Avatar profile={person} size="lg"/><div><h1 className="font-display text-xl font-extrabold tracking-[-.04em]">{person.display_name || person.username}</h1><p className="mt-1 text-sm text-[#8b8497]">@{person.username}</p></div></div>
+  return <><div className={pageTop}><Link to="/" className="mb-4 inline-flex min-h-11 items-center gap-2 text-xs font-semibold text-[#a19aaa]"><FiArrowLeft/> Back to the lounge</Link><div className="profile-header-row flex items-start justify-between gap-4"><div className="flex min-w-0 items-center gap-4"><Avatar profile={person} size="lg"/><div className="profile-identity"><h1 className="font-display text-xl font-extrabold tracking-[-.04em]">{person.display_name || person.username}</h1><p className="mt-1 text-sm text-[#8b8497]">@{person.username}</p></div></div>
     {!own && <button disabled={follow.isPending} onClick={async () => { if (!viewer) { navigate("/login"); return; } setFollowMessage(""); try { await follow.mutateAsync({ profileId: person.id, following: !person.is_following }); } catch (err) { setFollowMessage(err.message || "Could not update your orbit."); } }} className={`pill-button rounded-full px-4 py-2.5 text-xs font-extrabold ${person.is_following ? "border border-white/10 bg-white/[.05] text-[#d5cedd]" : "bg-[#c7f36b] text-[#1b2011]"}`}>{follow.isPending ? "One sec…" : person.is_following ? "In your orbit" : "Follow"}</button>}
   </div>
   <div className="mt-4 flex gap-5 text-xs text-[#a49cad]"><span><b className="text-[#f0eaf7]">{person.followers ?? 0}</b> in their orbit</span><span><b className="text-[#f0eaf7]">{person.following ?? 0}</b> following</span></div>
@@ -94,7 +98,7 @@ export function NotificationsPage() {
     {isLoading && <div className="animate-pulse space-y-4 p-6">{[0,1,2].map((n) => <div key={n} className="h-16 rounded-2xl bg-white/[.05]"/>)}</div>}
     {error && <div className="p-7 text-sm text-[#ff9caa]">Pings aren’t loading. <button onClick={() => refetch()} className="font-bold underline">Try again</button></div>}
     {!isLoading && !error && !notifications?.length && <div className="px-7 py-16 text-center"><span className="mx-auto grid h-14 w-14 place-items-center rounded-[20px] bg-[#b69aff]/10 text-[#c9adff]"><FiBell size={22}/></span><h2 className="font-display mt-5 text-xl font-extrabold">All caught up-ish.</h2><p className="mt-2 text-sm text-[#91899c]">When someone interacts with your corner, you’ll see it here.</p></div>}
-    {(notifications || []).map((item) => <Link key={item.id} to={item.post_id ? `/post/${item.post_id}` : item.actor?.username ? `/profile/${item.actor.username}` : "/"} className={`flex items-center gap-3 border-b border-white/[.06] px-5 py-4 hover:bg-white/[.025] sm:px-6 ${item.read ? "" : "bg-[#b69aff]/[.035]"}`}><Avatar profile={item.actor} size="sm"/><p className="min-w-0 flex-1 text-sm leading-6"><b>{item.actor?.display_name || item.actor?.username || "Someone"}</b> {notificationText(item.kind)}</p><small className="shrink-0 text-[10px] text-[#81798d]">{new Date(item.created_at).toLocaleDateString()}</small>{!item.read && <span aria-label="Unread" className="h-2 w-2 rounded-full bg-[#c7f36b]"/>}</Link>)}
+    {(notifications || []).map((item) => <Link key={item.id} to={item.post_id ? `/post/${item.post_id}` : item.actor?.username ? `/profile/${item.actor.username}` : "/"} className={`flex min-w-0 items-center gap-3 border-b border-white/[.06] px-5 py-4 hover:bg-white/[.025] sm:px-6 ${item.read ? "" : "bg-[#b69aff]/[.035]"}`}><Avatar profile={item.actor} size="sm"/><p className="min-w-0 flex-1 break-words text-sm leading-6"><b className="break-all">{item.actor?.display_name || item.actor?.username || "Someone"}</b> {notificationText(item.kind)}</p><small className="shrink-0 text-[10px] text-[#81798d]">{new Date(item.created_at).toLocaleDateString()}</small>{!item.read && <span aria-label="Unread" className="h-2 w-2 shrink-0 rounded-full bg-[#c7f36b]"/>}</Link>)}
   </>;
 }
 function notificationText(kind) { return ({ like: "liked one of your thoughts.", comment: "left you a reply.", follow: "found your corner.", repost: "passed your thought along." })[kind] || "stopped by your corner."; }
@@ -115,13 +119,13 @@ export function SettingsPage() {
   const updatePass = async (event) => { event.preventDefault(); setNotice(""); setNoticeError(false); setPasswordPending(true); try { await auth.updatePassword(password); setPassword(""); setNotice("Password updated."); } catch (error) { setNoticeError(true); setNotice(error.message || "Could not update password."); } finally { setPasswordPending(false); } };
   const logout = async () => { setSigningOut(true); try { await signOut(); navigate("/"); } catch { setNoticeError(true); setNotice("Could not sign out right now."); setSigningOut(false); } };
   return <><header className={pageTop}><h1 className="font-display text-[21px] font-extrabold tracking-[-.055em]">Your settings</h1><p className="mt-1 text-xs text-[#898293]">Make your corner feel like yours.</p></header>
-    <form onSubmit={save} className="space-y-4 border-b border-white/[.07] px-5 py-6 sm:px-7"><div className="flex items-center gap-3"><Avatar profile={profile}/><div><p className="text-sm font-bold">{profile?.username ? `@${profile.username}` : "Your handle"}</p><p className="text-xs text-[#898293]">Your public handle stays separate from your email.</p></div></div>
+    <form onSubmit={save} className="space-y-4 border-b border-white/[.07] px-5 py-6 sm:px-7"><div className="settings-identity flex gap-3"><Avatar profile={profile}/><div className="settings-identity-copy"><p className="settings-identity-handle text-sm font-bold">{profile?.username ? `@${profile.username}` : "Your handle"}</p><p className="mt-1 text-xs leading-5 text-[#898293]">Your public handle stays separate from your email.</p></div></div>
       <label className="block text-xs font-bold text-[#c5bdce]">Display name<input required className={`${fieldClass} mt-2`} maxLength={40} value={form.display_name} onChange={(e) => setForm({ ...form, display_name: e.target.value })} placeholder="What should people call you?"/></label>
       <label className="block text-xs font-bold text-[#c5bdce]">A little about you<textarea className={`${fieldClass} mt-2 min-h-24 resize-y`} maxLength={180} value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} placeholder="A sentence, an interest, a mood…"/></label>
       <label className="block text-xs font-bold text-[#c5bdce]">Campus / school<input required className={`${fieldClass} mt-2`} maxLength={100} value={form.school} onChange={(e) => setForm({ ...form, school: e.target.value })} placeholder="Your campus"/></label>
       <button disabled={updateProfile.isPending} className="pill-button rounded-full bg-[#c7f36b] px-5 py-3 text-xs font-extrabold text-[#1b2011] disabled:opacity-50">{updateProfile.isPending ? "Saving…" : "Save my corner"}</button>
     </form>
-    <form onSubmit={updatePass} className="space-y-3 border-b border-white/[.07] px-5 py-6 sm:px-7"><h2 className="flex items-center gap-2 font-display font-extrabold"><FiLock className="text-[#c9adff]"/> Password check-in</h2><p className="text-xs leading-5 text-[#898293]">Choose a new password for your account.</p><input type="password" autoComplete="new-password" minLength={8} required className={fieldClass} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" aria-label="New password"/><button disabled={!password || passwordPending} className="rounded-full border border-white/10 px-4 py-2.5 text-xs font-bold text-[#d5c9e7] disabled:opacity-40">{passwordPending ? "Updating…" : "Update password"}</button></form>
+    <form onSubmit={updatePass} className="space-y-3 border-b border-white/[.07] px-5 py-6 sm:px-7"><h2 className="flex items-center gap-2 font-display font-extrabold"><FiLock className="text-[#c9adff]"/> Password check-in</h2><p className="text-xs leading-5 text-[#898293]">Choose a new password for your account.</p><PasswordInput autoComplete="new-password" minLength={8} required className={fieldClass} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" aria-label="New password"/><button disabled={!password || passwordPending} className="rounded-full border border-white/10 px-4 py-2.5 text-xs font-bold text-[#d5c9e7] disabled:opacity-40">{passwordPending ? "Updating…" : "Update password"}</button></form>
     <div className="px-5 py-6 sm:px-7"><p aria-live="polite" className={`mb-4 text-xs ${noticeError ? "text-[#ff9caa]" : "text-[#c7f36b]"}`}>{notice}</p><button onClick={logout} disabled={signingOut} className="rounded-full border border-[#ff9caa]/20 px-4 py-2.5 text-xs font-bold text-[#ffabb7] hover:bg-[#ff9caa]/[.06] disabled:opacity-50">{signingOut ? "Signing out…" : "Sign out"}</button></div>
   </>;
 }
@@ -144,12 +148,14 @@ function Rule({ n, title, children }) { return <article className="rounded-[20px
 export function AuthPage({ kind }) {
   const actions = useAuthActions();
   const backend = useBackendStatus();
+  const providers = useAuthProviders();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [form, setForm] = useState({ email: "", password: "", school: "" });
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [googlePending, setGooglePending] = useState(false);
   const signup = kind === "signup";
   const forgot = kind === "forgot";
   const reset = kind === "reset";
@@ -166,33 +172,45 @@ export function AuthPage({ kind }) {
         await actions.resetPassword(form.email); setNotice("If there’s an account for that email, a reset link is on its way.");
       } else if (reset) {
         await actions.updatePassword(form.password); setNotice("Password updated. You can log in now."); navigate("/login");
-      } else { await actions.signIn(form.email, form.password); const next = params.get("next"); navigate(next?.startsWith("/") && !next.startsWith("//") ? next : "/"); }
+      } else { await actions.signIn(form.email, form.password); navigate(safeNextPath(params.get("next"))); }
     } catch (err) { setError(err?.message || "That didn’t work. Double-check and try again."); }
     finally { setPending(false); }
   };
-  return <div className="min-h-[100dvh] px-4 py-7 sm:px-8 sm:py-10">
+  const signInWithGoogle = async () => {
+    setError(""); setNotice(""); setGooglePending(true);
+    try { await actions.signInWithGoogle(safeNextPath(params.get("next"))); }
+    catch (err) { setError(err.message || "Google sign-in could not be started."); setGooglePending(false); }
+  };
+  return <div className="auth-page min-h-[100dvh] px-4 py-7 sm:px-8 sm:py-10">
     <div className="mx-auto max-w-[1080px]"><Brand/>
       <ConnectionNotice/>
-      <div className="mt-8 grid overflow-hidden rounded-[30px] border border-white/[.06] auth-panel lg:mt-12 lg:grid-cols-[1fr_.86fr]">
+      <div className="auth-panel mt-8 grid overflow-hidden rounded-[30px] border border-white/[.06] lg:mt-12 lg:grid-cols-[1fr_.86fr]">
       <section className="relative hidden min-h-[610px] flex-col justify-between overflow-hidden p-12 lg:flex">
         <div className="absolute right-10 top-20 h-64 w-64 rounded-full border border-[#b69aff]/20"/><div className="absolute right-24 top-36 h-36 w-36 rounded-full border border-[#f09dd3]/20"/><div className="absolute right-[162px] top-[226px] h-4 w-4 rounded-full bg-[#c7f36b] shadow-[0_0_26px_rgba(199,243,107,.45)]"/>
         <div className="relative"><div className="inline-flex items-center gap-2 rounded-full bg-[#c7f36b]/10 px-3 py-2 text-[10px] font-bold uppercase tracking-[.15em] text-[#c7f36b]"><span className="h-1.5 w-1.5 rounded-full bg-[#c7f36b]"/>Campus after hours</div><h1 className="big-word mt-8 max-w-[500px] text-[72px]">Say<br/>the <span className="text-[#c9adff]">thing.</span></h1><p className="mt-7 max-w-sm text-[15px] leading-7 text-[#aaa1b5]">The passing thought. The awkward question. The “I thought it was just me” moment. There’s room for all of it.</p></div>
         <div className="relative flex items-center gap-3 text-xs text-[#9b92a6]"><FiShield className="text-[#c7f36b]"/> A handle in public. Your email stays private.</div>
       </section>
-      <section className="px-6 py-8 sm:px-10 sm:py-12 lg:px-12 lg:py-14">
+      <section className="auth-form-panel px-6 py-8 sm:px-10 sm:py-12 lg:px-12 lg:py-14">
         <div className="mx-auto max-w-[390px]">
-          <div className="mb-8 lg:hidden"><Brand compact/><p className="big-word mt-7 text-5xl">Say the <span className="text-[#c9adff]">thing.</span></p></div>
-          <div className="mb-7"><div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.17em] text-[#c7f36b]"><FiZap/> Your campus corner</div><h2 className="font-display text-3xl font-extrabold tracking-[-.06em]">{title}</h2><p className="mt-2 text-sm text-[#9e96a9]">{sub}</p></div>
-          <form onSubmit={submit} className="space-y-4">
+          <div className="auth-mobile-brand mb-8 lg:hidden"><Brand compact/><p className="big-word mt-7 text-5xl">Say the <span className="text-[#c9adff]">thing.</span></p></div>
+          <div className="auth-heading mb-7"><div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.17em] text-[#c7f36b]"><FiZap/> Your campus corner</div><h2 className="font-display text-3xl font-extrabold tracking-[-.06em]">{title}</h2><p className="mt-2 text-sm text-[#9e96a9]">{sub}</p></div>
+          <form onSubmit={submit} className={`space-y-4 ${signup ? "auth-signup-form" : ""}`}>
             {!reset && <label className="block text-xs font-bold text-[#c4bdce]">Email<input className={`${fieldClass} mt-2`} type="email" required autoComplete="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="you@campus.edu"/></label>}
             {signup && <label className="block text-xs font-bold text-[#c4bdce]">Campus or school <span className="font-normal text-[#777083]">optional</span><input className={`${fieldClass} mt-2`} maxLength={100} value={form.school} onChange={(e) => setForm({ ...form, school: e.target.value })} placeholder="Where do you study?"/></label>}
-            {!forgot && <label className="block text-xs font-bold text-[#c4bdce]">{reset ? "New password" : "Password"}<input className={`${fieldClass} mt-2`} type="password" required minLength={8} autoComplete={signup ? "new-password" : "current-password"} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="At least 8 characters"/></label>}
+            {!forgot && <label className="block text-xs font-bold text-[#c4bdce]">{reset ? "New password" : "Password"}<PasswordInput className={`${fieldClass} mt-2`} required minLength={kind === "login" ? undefined : 8} autoComplete={signup || reset ? "new-password" : "current-password"} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder={kind === "login" ? "Your password" : "At least 8 characters"}/></label>}
             {!signup && !forgot && !reset && <div className="text-right"><Link to="/forgot-password" className="text-xs font-semibold text-[#c1a9ef] hover:text-white">Forgot password?</Link></div>}
             {error && <p role="alert" className="rounded-xl bg-[#ff9caa]/[.08] px-3 py-2.5 text-xs leading-5 text-[#ffabb7]">{error}</p>}
             {notice && <p role="status" className="rounded-xl bg-[#c7f36b]/[.08] px-3 py-2.5 text-xs leading-5 text-[#d5edaa]">{notice}</p>}
-            <button disabled={pending || (signup && backend.status !== "ready")} className="pill-button flex w-full items-center justify-center gap-2 rounded-[16px] bg-[#c7f36b] px-5 py-3.5 text-sm font-extrabold text-[#1b2011] disabled:opacity-55">{pending ? "One sec…" : signup ? "Create my corner" : forgot ? "Send reset link" : reset ? "Set new password" : "Log in"}<FiArrowUpRight/></button>
+            <button data-auth-submit disabled={pending || googlePending || (signup && backend.status !== "ready")} className="pill-button flex w-full items-center justify-center gap-2 rounded-[16px] bg-[#c7f36b] px-5 py-3.5 text-sm font-extrabold text-[#1b2011] disabled:opacity-55">{pending ? "One sec…" : signup ? "Create my corner" : forgot ? "Send reset link" : reset ? "Set new password" : "Log in"}<FiArrowUpRight/></button>
           </form>
-          <div className="my-6 flex items-center gap-3 text-[10px] text-[#716a7d]"><span className="h-px flex-1 bg-white/[.08]"/>PRIVATE BY DESIGN, NOT A PROMISE OF INVISIBILITY<span className="h-px flex-1 bg-white/[.08]"/></div>
+          {!forgot && !reset && <div className="auth-extra mt-5">
+            <div className="mb-5 flex items-center gap-3 text-xs text-[#81798d]"><span className="h-px flex-1 bg-white/10"/>or<span className="h-px flex-1 bg-white/10"/></div>
+            <button type="button" disabled={pending || googlePending || !providers.data?.google || backend.status !== "ready"} onClick={signInWithGoogle} className="flex min-h-12 w-full items-center justify-center gap-3 rounded-2xl border border-white/15 bg-white/[.04] px-4 py-3 text-sm font-bold hover:bg-white/[.08] disabled:cursor-not-allowed disabled:opacity-50"><FcGoogle size={21}/>{googlePending ? "Opening Google…" : "Continue with Google"}</button>
+            {providers.error && <p role="alert" className="mt-2 text-xs text-[#ff9caa]">Sign-in options could not be loaded. <button type="button" onClick={() => providers.refetch()} className="underline">Try again</button></p>}
+            {!providers.isLoading && !providers.error && !providers.data?.google && <p className="mt-2 text-xs leading-5 text-[#91899c]">Google sign-in needs to be enabled by the site owner. Email sign-in is available.</p>}
+            {providers.data?.google && <p className="mt-2 text-xs leading-5 text-[#91899c]">Your Google name and photo will not become your public identity.</p>}
+          </div>}
+          <div className="auth-privacy my-6 flex items-center gap-3 text-[10px] text-[#716a7d]"><span className="h-px flex-1 bg-white/[.08]"/>PRIVATE BY DESIGN, NOT A PROMISE OF INVISIBILITY<span className="h-px flex-1 bg-white/[.08]"/></div>
           <p className="text-center text-sm text-[#9d95a7]">{signup ? "Already have a corner?" : "New around here?"} <Link to={signup ? "/login" : "/signup"} className="font-extrabold text-[#c9adff] hover:text-white">{signup ? "Log in" : "Make one"}</Link></p>
           <p className="mt-6 flex items-center justify-center gap-2 text-center text-[11px] leading-5 text-[#797285]"><FiLock className="shrink-0"/>Your email is for your account, not your public profile.</p>
         </div>

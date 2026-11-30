@@ -75,6 +75,22 @@ try {
     assert(await evaluate("location.pathname === '/login'"), `Private page not protected: ${route}`);
     console.log(`PASS guest guard ${route}`);
   }
+  for (const route of ["/login", "/signup", "/reset-password"]) {
+    await navigate(route);
+    await evaluate(`(() => {
+      const input = document.querySelector('input[type=password]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'visibility-test-only');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await sleep(80);
+    await evaluate("document.querySelector('button[aria-label=\"Show password\"]').click()");
+    assert(await evaluate("document.getElementById(document.querySelector('[aria-label=\"Hide password\"]').getAttribute('aria-controls')).type === 'text'"), `Reveal failed on ${route}`);
+    await evaluate("document.querySelector('button[aria-label=\"Hide password\"]').click()");
+    assert(await evaluate("document.querySelector('input[type=password]').value === 'visibility-test-only'"), `Toggle cleared password on ${route}`);
+    console.log(`PASS show/hide password ${route}`);
+  }
+  await navigate("/auth/callback?error=access_denied");
+  assert(await evaluate("document.querySelector('[role=alert]') !== null"), "Cancelled OAuth needs an understandable error");
   await navigate("/login");
   const unconfigured = await evaluate("document.body.innerText.includes('Supabase setup is not complete')");
   if (unconfigured) {
@@ -94,20 +110,20 @@ try {
     // Do not send fake credentials or create accounts against a real Auth service.
     await navigate("/signup");
     for (let attempt = 0; attempt < 80; attempt++) {
-      if (await evaluate("document.body.innerText.includes('Database setup is needed') || !document.querySelector('form button').disabled")) break;
+      if (await evaluate("document.body.innerText.includes('Database setup is needed') || !document.querySelector('[data-auth-submit]').disabled")) break;
       await sleep(100);
     }
     const missingSchema = await evaluate("document.body.innerText.includes('Database setup is needed')");
     if (missingSchema) {
-      assert(await evaluate("document.querySelector('form button').disabled"), "Signup should be blocked until the migration is applied");
+      assert(await evaluate("document.querySelector('[data-auth-submit]').disabled"), "Signup should be blocked until the migration is applied");
       console.log("PASS missing database is explained and account creation is blocked");
     } else {
-      assert(await evaluate("!document.querySelector('form button').disabled"), "Signup is blocked without explaining why");
+      assert(await evaluate("!document.querySelector('[data-auth-submit]').disabled"), "Signup is blocked without explaining why");
       console.log("PASS connected signup form is available; no live account created");
     }
   }
-  for (const width of [390, 320]) {
-    await send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: true });
+  for (const width of [320, 390, 680, 768, 960, 1024, 1280, 1440]) {
+    await send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: width <= 680 });
     for (const route of ["/", "/signup", "/explore", "/communities", "/safety"]) {
       await navigate(route);
       const dimensions = await evaluate("({width:innerWidth,scroll:document.documentElement.scrollWidth})");
@@ -115,11 +131,20 @@ try {
     }
     console.log(`PASS responsive layout ${width}px`);
   }
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await navigate("/");
   await evaluate("document.querySelector('.mobile-nav a[aria-label=\"Explore\"]').click()");
   await sleep(150);
   assert(await evaluate("location.pathname === '/explore'"), "Mobile navigation did not work");
   console.log("PASS mobile navigation");
+  await evaluate("document.querySelector('.mobile-more summary').click()");
+  assert(await evaluate("document.querySelector('.mobile-more').open"), "More menu did not open");
+  const menuFits = await evaluate("(() => { const rect = document.querySelector('.more-menu').getBoundingClientRect(); return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight; })()");
+  assert(menuFits, "More menu extends outside the phone viewport");
+  await evaluate("document.querySelector('.mobile-more a[href=\"/communities\"]').click()");
+  await sleep(150);
+  assert(await evaluate("location.pathname === '/communities' && !document.querySelector('.mobile-more').open"), "More destination failed to navigate and close");
+  console.log("PASS secondary mobile destinations");
   assert.deepEqual(exceptions, [], "Uncaught browser exceptions");
   assert.deepEqual(failedRequests, [], "App requests returned server errors");
   console.log("All signed-out browser checks passed. Signed-in flows require a configured Supabase project.");

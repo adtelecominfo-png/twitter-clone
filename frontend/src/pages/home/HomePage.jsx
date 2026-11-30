@@ -1,45 +1,61 @@
 import { useState } from "react";
+import { FiClock, FiUsers } from "react-icons/fi";
+import { useSession } from "../../hooks/runsecrets";
+import Composer from "../../components/runsecrets/Composer";
+import Feed, { ConnectionNotice } from "../../components/runsecrets/Feed";
 
-import Posts from "../../components/common/Posts";
-import CreatePost from "./CreatePost";
+const tabs = [
+  { id: "latest", label: "For you", note: "Latest posts, in order", icon: FiClock },
+  { id: "following", label: "Following", note: "Voices you follow", icon: FiUsers },
+];
 
-const HomePage = () => {
-	const [feedType, setFeedType] = useState("forYou");
+export default function HomePage() {
+  const [mode, setMode] = useState("latest");
+  const { profile } = useSession();
 
-	return (
-		<>
-			<div className='flex-[4_4_0] mr-auto border-r border-gray-700 min-h-screen'>
-				{/* Header */}
-				<div className='flex w-full border-b border-gray-700'>
-					<div
-						className={
-							"flex justify-center flex-1 p-3 hover:bg-secondary transition duration-300 cursor-pointer relative"
-						}
-						onClick={() => setFeedType("forYou")}
-					>
-						For you
-						{feedType === "forYou" && (
-							<div className='absolute bottom-0 w-10  h-1 rounded-full bg-primary'></div>
-						)}
-					</div>
-					<div
-						className='flex justify-center flex-1 p-3 hover:bg-secondary transition duration-300 cursor-pointer relative'
-						onClick={() => setFeedType("following")}
-					>
-						Following
-						{feedType === "following" && (
-							<div className='absolute bottom-0 w-10  h-1 rounded-full bg-primary'></div>
-						)}
-					</div>
-				</div>
+  return (
+    <section className="home-feed" aria-label="Home feed">
+      <header className="home-heading">
+        <div className="home-heading-copy">
+          <p className="eyebrow">RUNSecrets / campus feed</p>
+          <h1 className="font-display">Home</h1>
+          <p className="home-description">
+            {profile
+              ? "A chronological look at what your campus is saying."
+              : "The thoughts, questions, and small moments happening around campus."}
+          </p>
+        </div>
+        <span className="live-mark"><span aria-hidden="true" />Live campus</span>
+      </header>
 
-				{/*  CREATE POST INPUT */}
-				<CreatePost />
+      <ConnectionNotice />
 
-				{/* POSTS */}
-				<Posts feedType={feedType} />
-			</div>
-		</>
-	);
-};
-export default HomePage;
+      <div className="feed-tabs" role="tablist" aria-label="Choose your feed">
+        {tabs.map(({ id, label, note, icon: Icon }) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={mode === id}
+            className={`feed-tab ${mode === id ? "is-active" : ""}`}
+            onClick={() => setMode(id)}
+          >
+            <Icon aria-hidden="true" />
+            <span className="feed-tab-copy">
+              <span className="feed-tab-label">{label}</span>
+              <span className="feed-tab-note">{note}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+
+      <Composer />
+      <Feed
+        mode={mode}
+        showComposer={false}
+        showHeader={false}
+        showNotice={false}
+      />
+    </section>
+  );
+}

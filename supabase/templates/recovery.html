@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reset your RUNSecrets password</title></head>
+<body style="margin:0;padding:0;background:#100e16;color:#f3effb;font-family:Arial,Helvetica,sans-serif;">
+  <div style="display:none;max-height:0;overflow:hidden;">A secure link to reset your RUNSecrets password.</div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#100e16;">
+    <tr><td align="center" style="padding:32px 16px;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;">
+        <tr><td style="padding:0 0 24px;font-size:23px;font-weight:bold;color:#f3effb;"><span style="display:inline-block;background:#b69aff;color:#21162e;padding:9px 14px;border-radius:14px;margin-right:9px;">R<span style="color:#c7f36b;">.</span></span> RUNSecrets</td></tr>
+        <tr><td style="padding:32px 24px;background:#201a2a;border:1px solid #3c304e;border-radius:24px;">
+          <p style="margin:0 0 20px;color:#c7f36b;font-size:11px;letter-spacing:2px;font-weight:bold;">LET’S GET YOU BACK IN.</p>
+          <h1 style="margin:0 0 18px;font-size:34px;line-height:1.15;letter-spacing:-1px;color:#f3effb;">A fresh password.</h1>
+          <p style="margin:0 0 24px;font-size:16px;line-height:1.7;color:#c9c1d3;">We received a request to reset your RUNSecrets password. Use the secure link below to choose a new one.</p>
+          <table role="presentation" cellspacing="0" cellpadding="0"><tr><td bgcolor="#c7f36b" style="border-radius:30px;"><a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:16px 25px;color:#1b2011;font-size:15px;font-weight:bold;text-decoration:none;">Reset my password</a></td></tr></table>
+          <p style="margin:26px 0 0;font-size:13px;line-height:1.7;color:#bfa6eb;">Your public identity stays the same. Only your password changes.</p>
+          <p style="margin:18px 0 0;font-size:12px;line-height:1.7;color:#9b91a8;">Didn’t request this? Ignore this email. Your password won’t change unless you complete the reset. Don’t share this link.</p>
+        </td></tr>
+        <tr><td style="padding:24px 4px;color:#8c8299;font-size:12px;line-height:1.7;">
+          Button not opening? Copy this link into your browser:<br>
+          <a href="{{ .ConfirmationURL }}" style="color:#c9adff;word-break:break-all;overflow-wrap:anywhere;">{{ .ConfirmationURL }}</a>
+          <p style="margin:22px 0 0;">RUNSecrets · Your campus. Your voice.</p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>

@@ -1,13 +1,15 @@
 import { createContext, createElement, useContext, useEffect, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { isSupabaseConfigured, requireSupabase, supabase, unwrap } from "../lib/supabase";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { getAuthProviders, isSupabaseConfigured, requireSupabase, supabase, unwrap } from "../lib/supabase";
 import { requireDatabaseReady } from "../lib/database-readiness";
 import useBackendStatus from "./useBackendStatus";
+import { safeNextPath } from "../lib/auth-navigation";
+import { getActivityScore } from "../lib/post-metrics";
 
 export { isSupabaseConfigured };
 const SessionContext = createContext(null);
 const publicProfile = "id,username,display_name,avatar_seed,bio,school,created_at";
-const postFields = `id,author_id,body,category,content_warning,media_url,created_at,author:profiles!posts_author_id_fkey(${publicProfile}),likes(user_id),bookmarks(user_id),reposts(user_id),comments(id,author_id,body,created_at,author:profiles!comments_author_id_fkey(${publicProfile}))`;
+const postFields = `id,author_id,body,category,content_warning,media_url,created_at,author:profiles!posts_author_id_fkey(${publicProfile}),likes(user_id),bookmarks(user_id),reposts(user_id),comments(count)`;
 
 export function SessionProvider({ children }) {
   const [session, setSession] = useState(null);
@@ -59,6 +61,7 @@ export function SessionProvider({ children }) {
     for (const table of ["posts", "comments", "likes", "reposts"]) {
       channel.on("postgres_changes", { event: "*", schema: "public", table }, () => {
         client.invalidateQueries({ queryKey: ["feed"] });
+        if (table === "comments") client.invalidateQueries({ queryKey: ["post-comments"] });
       });
     }
     if (userId) {
@@ -106,6 +109,19 @@ export function useSession() {
 
 export function useAuthActions() {
   return {
+    async signInWithGoogle(next = "/") {
+      const db = requireSupabase();
+      await requireDatabaseReady(db);
+      const providers = await getAuthProviders();
+      if (!providers.google) throw new Error("Google sign-in is not configured yet. You can still use email and password.");
+      const callback = new URL("/auth/callback", window.location.origin);
+      callback.searchParams.set("next", safeNextPath(next));
+      const { error } = await db.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: callback.href, queryParams: { prompt: "select_account" } },
+      });
+      if (error) throw error;
+    },
     async signIn(email, password) {
       const { error } = await requireSupabase().auth.signInWithPassword({ email: email.trim(), password });
       if (error) throw error;
@@ -134,6 +150,15 @@ export function useAuthActions() {
       if (error) throw error;
     },
   };
+}
+
+export function useAuthProviders() {
+  return useQuery({
+    queryKey: ["auth-providers"],
+    queryFn: getAuthProviders,
+    staleTime: 60_000,
+    retry: false,
+  });
 }
 
 function requireUser(user) {
@@ -167,7 +192,7 @@ export function useFeed({ mode = "latest", search = "", authorId = null, categor
         query = query.in("id", saved.map((row) => row.post_id));
       }
       const rows = unwrap(await query.order("created_at", { ascending: false }).limit(50));
-      if (mode === "trending") rows.sort((a, b) => (b.likes.length + b.comments.length * 2 + b.reposts.length * 2) - (a.likes.length + a.comments.length * 2 + a.reposts.length * 2));
+      if (mode === "trending") rows.sort((a, b) => getActivityScore(b) - getActivityScore(a));
       return rows;
     },
     retry: false,
@@ -224,7 +249,7 @@ export function usePostAction() {
   const { user } = useSession();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async ({ action, postId, body }) => {
+    mutationFn: async ({ action, postId, body, parentCommentId = null }) => {
       const userId = requireUser(user);
       const db = requireSupabase();
       if (["like", "bookmark", "repost"].includes(action)) {
@@ -236,7 +261,7 @@ export function usePostAction() {
       }
       if (action === "comment") {
         if (!body?.trim() || body.length > 1000) throw new Error("Write a reply of 1–1,000 characters.");
-        return unwrap(await db.from("comments").insert({ post_id: postId, author_id: userId, body: body.trim() }));
+        return unwrap(await db.from("comments").insert({ post_id: postId, author_id: userId, body: body.trim(), parent_comment_id: parentCommentId }));
       }
       if (action === "delete") return unwrap(await db.from("posts").delete().eq("id", postId).eq("author_id", userId));
       if (action === "report") {
@@ -247,8 +272,34 @@ export function usePostAction() {
     },
     onSuccess: () => {
       client.invalidateQueries({ queryKey: ["feed"] });
+      client.invalidateQueries({ queryKey: ["post-comments"] });
       client.invalidateQueries({ queryKey: ["notifications"] });
     },
+  });
+}
+
+export function usePostComments(postId, parentCommentId = null) {
+  return useInfiniteQuery({
+    queryKey: ["post-comments", postId, parentCommentId],
+    enabled: isSupabaseConfigured && Boolean(postId),
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }) => {
+      let query = requireSupabase().from("comments")
+        .select(`id,post_id,author_id,parent_comment_id,reply_count,body,created_at,author:profiles!comments_author_id_fkey(${publicProfile})`, { count: "exact" })
+        .eq("post_id", postId);
+      query = parentCommentId ? query.eq("parent_comment_id", parentCommentId) : query.is("parent_comment_id", null);
+      const { data, error, count } = await query
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(pageParam, pageParam + 24);
+      if (error) throw new Error(error.message);
+      return { rows: data, count };
+    },
+    getNextPageParam: (lastPage, pages) => {
+      const loaded = pages.reduce((total, page) => total + page.rows.length, 0);
+      return loaded < lastPage.count ? loaded : undefined;
+    },
+    retry: false,
   });
 }
 

@@ -18,5 +18,7 @@ pg_ctl -D "$temp/data" -l "$temp/postgres.log" -o "-F -k '$temp' -c listen_addre
 psql_args=(-X -v ON_ERROR_STOP=1 -h "$temp" -p "$port" -U runsecrets_test -d postgres)
 psql "${psql_args[@]}" -f "$root/supabase/tests/bootstrap.sql" >/dev/null
 psql "${psql_args[@]}" -f "$root/supabase/migrations/202611300001_runsecrets_core.sql" >/dev/null
+psql "${psql_args[@]}" -f "$root/supabase/migrations/202611300003_comment_threads.sql" >/dev/null
 psql "${psql_args[@]}" -f "$root/supabase/tests/access-control.sql"
+psql "${psql_args[@]}" -f "$root/supabase/tests/comment-threads.sql"
 echo "Passed isolated schema and ownership tests. Supabase Auth/Storage API integration still requires a live project."

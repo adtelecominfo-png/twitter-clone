@@ -9,8 +9,26 @@ The user calls the website RUNSecrets. It is for students, with account creation
 
 **How to apply:** Preserve this product direction when interpreting the detailed requirements, and use Supabase rather than the imported MongoDB backend. Do not assume profile anonymity guarantees security or untraceability.
 
-The user wants an original Gen Z design, not an interface that looks like Twitter/X, and wants the full supplied feature brief integrated across the actual site rather than only a visual prototype.
+The user wants an original Gen Z visual design and the full supplied feature brief integrated across the actual site rather than only a visual prototype. They clarified that the home feed and interactions should still work like Twitter/X, using the imported clone as the basis.
 
-**Why:** The user explicitly rejected the Twitter-like appearance and raised copying concerns.
+**Why:** The user rejected copied visual branding, then explicitly corrected a landing-style redesign that changed the familiar social experience too much.
 
-**How to apply:** Keep RUNSecrets branding and navigation distinct. Treat the uploaded brief as the product scope, track unfinished capabilities honestly, and never substitute mock accounts or fake successful interactions for connected features.
+**How to apply:** Differentiate styling and branding, not the fundamental feed-first experience. Keep the familiar home feed and For you/Following interactions. Comments belong on dedicated post pages, not expanded inline in feeds. Treat the uploaded brief as the product scope, track unfinished capabilities honestly, and never substitute mock accounts or fake successful interactions for connected features.
+
+All password fields must have show/hide eye controls, and authentication emails must use RUNSecrets templates rather than default Supabase templates.
+
+**Why:** The user explicitly requested both as standing requirements for this website.
+
+**How to apply:** Apply these requirements to login, signup, recovery, settings, and future password or authentication-email flows.
+
+Check responsiveness visually on populated signed-in screens, not only empty guest pages or document overflow measurements.
+
+**Why:** The user repeatedly asked for responsive layouts after clipped account handles and cramped controls passed the earlier overflow-only checks.
+
+**How to apply:** Inspect every affected route at narrow phone, tablet, and desktop widths. Include long generated handles/content, open menus, forms, replies, and short viewport or keyboard states before claiming the UI is responsive.
+
+Removing a comment must preserve other students' replies rather than deleting their contributions through the parent link.
+
+**Why:** Owning a comment should not grant ownership of other students' replies.
+
+**How to apply:** Keep this boundary when adding future comment deletion or moderation flows; an entire post's removal remains a separate action.

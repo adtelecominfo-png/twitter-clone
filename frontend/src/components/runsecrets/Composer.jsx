@@ -36,13 +36,13 @@ export default function Composer({ initialCategory = "post" }) {
     } catch (error) { setMessage(error?.message || "That didn’t go through. Try once more."); }
   };
 
-  return <form onSubmit={submit} className="mx-4 my-4 rounded-[22px] border border-white/[.07] bg-[#1b1723] p-4 sm:mx-6 sm:p-5">
+  return <form onSubmit={submit} className="run-composer mx-4 my-4 rounded-[22px] border border-white/[.07] bg-[#1b1723] p-4 sm:mx-6 sm:p-5">
     <div className="flex gap-3"><Avatar profile={profile} size="md"/><textarea id="post-composer" value={body} onChange={(e) => setBody(e.target.value)} maxLength={2000} rows={3} className="field min-h-[96px] resize-y border-0 bg-transparent px-0 py-1 text-[15px] leading-6 shadow-none focus:border-transparent focus:ring-0 focus:shadow-none" placeholder="Okay, so here's the thing..." aria-label="Write your post" /></div>
     {preview && <img src={preview} alt="Image preview before publishing" className="mt-3 max-h-72 w-full rounded-2xl object-contain"/>}
-    {file && <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-white/[.06] px-3 py-2 text-xs text-[#d0c9d8]"><FiImage/>{file.name}<button type="button" onClick={() => { setFile(null); if (inputRef.current) inputRef.current.value = ""; }} aria-label="Remove attached image"><FiX/></button></div>}
-    <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/[.07] pt-3">
-      <label className="pill-button flex cursor-pointer items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold text-[#b9a0ec] hover:bg-white/[.05]"><FiImage/><span>Photo</span><input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] || null)} aria-label="Attach a photo"/></label>
-      <button type="button" onClick={() => setWarning((value) => !value)} className={`pill-button flex items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold ${warning ? "bg-[#f09dd3]/15 text-[#f2b1da]" : "text-[#9f97ac] hover:bg-white/[.05]"}`}><FiAlertCircle/>Content note</button>
+    {file && <div className="mt-3 flex max-w-full items-center gap-2 rounded-2xl bg-white/[.06] px-3 py-2 text-xs text-[#d0c9d8]"><FiImage className="shrink-0"/><span title={file.name} className="min-w-0 flex-1 truncate">{file.name}</span><button className="grid h-11 w-11 shrink-0 place-items-center" type="button" onClick={() => { setFile(null); if (inputRef.current) inputRef.current.value = ""; }} aria-label="Remove attached image"><FiX/></button></div>}
+    <div className="composer-tools mt-3 flex flex-wrap items-center gap-2 border-t border-white/[.07] pt-3">
+      <label className="composer-tool pill-button flex cursor-pointer items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold text-[#b9a0ec] hover:bg-white/[.05]"><FiImage/><span>Photo</span><input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] || null)} aria-label="Attach a photo"/></label>
+      <button type="button" onClick={() => setWarning((value) => !value)} className={`composer-tool pill-button flex items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold ${warning ? "bg-[#f09dd3]/15 text-[#f2b1da]" : "text-[#9f97ac] hover:bg-white/[.05]"}`}><FiAlertCircle/>Content note</button>
       <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Post category" className="ml-auto max-w-[130px] rounded-full border border-white/[.07] bg-[#221d2b] px-3 py-2 text-xs text-[#c9c1d3] outline-none">
         <option value="post">A thought</option><option value="confession">Confession</option><option value="question">Question</option>
       </select>
