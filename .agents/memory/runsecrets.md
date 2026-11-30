@@ -9,6 +9,12 @@ The user calls the website RUNSecrets. It is for students, with account creation
 
 **How to apply:** Preserve this product direction when interpreting the detailed requirements, and use Supabase rather than the imported MongoDB backend. Do not assume profile anonymity guarantees security or untraceability.
 
+Public anonymous handles should be short and readable, not an alias followed by the full account UUID.
+
+**Why:** The user rejected the long UUID-based tags as absurd.
+
+**How to apply:** Keep generated public tags independent of account IDs and collision-safe. Preserve account ownership and previously shared profile links when shortening existing automatic tags.
+
 The user wants an original Gen Z visual design and the full supplied feature brief integrated across the actual site rather than only a visual prototype. They clarified that the home feed and interactions should still work like Twitter/X, using the imported clone as the basis.
 
 **Why:** The user rejected copied visual branding, then explicitly corrected a landing-style redesign that changed the familiar social experience too much.

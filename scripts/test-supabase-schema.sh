@@ -19,6 +19,10 @@ psql_args=(-X -v ON_ERROR_STOP=1 -h "$temp" -p "$port" -U runsecrets_test -d pos
 psql "${psql_args[@]}" -f "$root/supabase/tests/bootstrap.sql" >/dev/null
 psql "${psql_args[@]}" -f "$root/supabase/migrations/202611300001_runsecrets_core.sql" >/dev/null
 psql "${psql_args[@]}" -f "$root/supabase/migrations/202611300003_comment_threads.sql" >/dev/null
+psql "${psql_args[@]}" -c "insert into auth.users(id, raw_user_meta_data) values ('33333333-3333-4333-8333-333333333333', '{}');" >/dev/null
+psql "${psql_args[@]}" -f "$root/supabase/migrations/202612010001_short_student_handles.sql" >/dev/null
+psql "${psql_args[@]}" -f "$root/supabase/tests/short-handles.sql"
+psql "${psql_args[@]}" -c "delete from auth.users where id = '33333333-3333-4333-8333-333333333333';" >/dev/null
 psql "${psql_args[@]}" -f "$root/supabase/tests/access-control.sql"
 psql "${psql_args[@]}" -f "$root/supabase/tests/comment-threads.sql"
 echo "Passed isolated schema and ownership tests. Supabase Auth/Storage API integration still requires a live project."

@@ -54,7 +54,8 @@ try {
   const [a, b] = students;
   const profiles = checked(await guest.from("profiles").select("*").in("id", students.map((student) => student.id)), "Read public profiles");
   assert.equal(profiles.length, 2, "Signup did not create both anonymous identities");
-  assert(profiles.every((profile) => /^[a-z]+_[a-f0-9]{32}$/.test(profile.username)), "Anonymous handles were not generated");
+  assert(profiles.every((profile) => /^[a-z]+_[a-z0-9]{4}$/.test(profile.username)), "Short anonymous handles were not generated");
+  assert(profiles.every((profile) => !profile.username.includes(profile.id.replaceAll("-", ""))), "Handle exposes the account ID");
   assert(profiles.every((profile) => !("email" in profile) && !("phone" in profile)), "Public profile includes private contact fields");
   pass("real Auth login and generated public identities without exposed contact fields");
 
@@ -118,6 +119,11 @@ try {
 
   const base = process.env.TEST_APP_URL || `https://${process.env.REPLIT_DEV_DOMAIN}`;
   browser = await openPreviewBrowser(base);
+  const firstProfile = profiles.find((profile) => profile.id === a.id);
+  const legacyHandle = firstProfile.username.split("_")[0] + "_" + a.id.replaceAll("-", "");
+  await browser.navigate(`/profile/${legacyHandle}`);
+  await browser.waitFor(`document.querySelector('.profile-full-handle')?.textContent.includes(${JSON.stringify(firstProfile.username)})`, "old profile URL resolving to the short handle");
+  pass("previously shared profile URLs still resolve to the shortened public handle");
   if (process.env.RUN_RESPONSIVE_AUDIT && !process.env.RUN_RESPONSIVE_STATES_ONLY) {
     await captureGuestResponsiveAudit(browser, process.env.RUN_RESPONSIVE_AUDIT);
   }

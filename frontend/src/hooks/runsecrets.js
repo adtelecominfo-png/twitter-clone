@@ -1,4 +1,5 @@
 import { createContext, createElement, useContext, useEffect, useState } from "react";
+import { legacyProfileId } from "../lib/profile-handle";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getAuthProviders, isSupabaseConfigured, requireSupabase, supabase, unwrap } from "../lib/supabase";
 import { requireDatabaseReady } from "../lib/database-readiness";
@@ -323,7 +324,13 @@ export function useProfile(username) {
     enabled: isSupabaseConfigured && Boolean(username),
     queryFn: async () => {
       const db = requireSupabase();
-      const profile = unwrap(await db.from("profiles").select(publicProfile).eq("username", username).single());
+      let profile = unwrap(await db.from("profiles").select(publicProfile).eq("username", username).maybeSingle());
+      const oldId = !profile && legacyProfileId(username);
+      if (oldId) {
+        profile = unwrap(await db.from("profiles").select(publicProfile).eq("id", oldId).maybeSingle());
+        if (profile && profile.username.split("_")[0] !== username.split("_")[0]) profile = null;
+      }
+      if (!profile) throw new Error("This profile could not be found.");
       const [followers, following, ownFollow] = await Promise.all([
         db.from("follows").select("*", { count: "exact", head: true }).eq("following_id", profile.id),
         db.from("follows").select("*", { count: "exact", head: true }).eq("follower_id", profile.id),
