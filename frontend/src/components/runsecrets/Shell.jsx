@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { FiHome, FiCompass, FiTrendingUp, FiZap, FiUsers, FiBookmark, FiBell, FiUser, FiSettings, FiShield, FiPlus, FiRefreshCw, FiMoreHorizontal } from "react-icons/fi";
 import { useSession } from "../../hooks/runsecrets";
 import Brand from "./Brand";
 import Avatar from "./Avatar";
+import ComposeDialog from "./ComposeDialog";
 
 const links = [
   { to: "/", label: "Home", icon: FiHome, end: true },
@@ -19,7 +20,6 @@ function NavItems({ mobile = false }) {
   const { profile } = useSession();
   const items = mobile ? [
     links[0], links[1],
-    { to: profile ? "/#post-composer" : "/signup", label: "Create", icon: FiPlus },
     links[6],
     { to: profile ? `/profile/${profile.username}` : "/login", label: "Profile", icon: FiUser },
   ] : links;
@@ -86,6 +86,10 @@ function ProfileRecovery({ error, refresh, signOut }) {
 
 export default function Shell({ children }) {
   const { user, profile, error, refresh, signOut } = useSession();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [composeOpen, setComposeOpen] = useState(false);
+  const nextPath = `${location.pathname}${location.search}${location.hash}`;
   if (user && !profile && error) return <div className="app-shell"><div className="noise" aria-hidden="true"/><ProfileRecovery error={error} refresh={refresh} signOut={signOut}/></div>;
   return <div className="app-shell">
     <div className="noise" aria-hidden="true"/>
@@ -94,7 +98,6 @@ export default function Shell({ children }) {
         <Brand/>
         <div className="brandbar-actions">
           {profile ? <>
-            <Link to="/#post-composer" aria-label="Write a thought" className="pill-button compose-link"><FiPlus size={16}/><span>Drop a thought</span></Link>
             <Link to={`/profile/${profile.username}`} aria-label="Open my public corner"><Avatar profile={profile} size="sm"/></Link>
             <Link to="/settings" aria-label="Account settings" className="icon-link"><FiSettings/></Link>
           </> : <>
@@ -108,9 +111,6 @@ export default function Shell({ children }) {
       <aside className="left-sidebar" aria-label="RUNSecrets navigation">
         <div className="sidebar-brand"><Brand/></div>
         <NavItems/>
-        <Link to={profile ? "/#post-composer" : "/signup"} className="sidebar-compose">
-          <FiPlus size={18}/><span>{profile ? "Post a thought" : "Join RUNSecrets"}</span>
-        </Link>
         <div className="sidebar-footer">
           {profile && <Link to={`/profile/${profile.username}`} className="sidebar-account"><Avatar profile={profile} size="sm"/><span><strong>{profile.display_name || profile.username}</strong><small>@{profile.username}</small></span></Link>}
           <div className="sidebar-utility">
@@ -142,5 +142,13 @@ export default function Shell({ children }) {
         </div>
       </details>
     </nav>
+    <button type="button" className="floating-compose" aria-label="Create post" onClick={() => {
+      if (!profile) {
+        navigate(`/login?next=${encodeURIComponent(nextPath)}`);
+        return;
+      }
+      setComposeOpen(true);
+    }}><FiPlus aria-hidden="true" size={25}/></button>
+    {profile && <ComposeDialog open={composeOpen} onClose={() => setComposeOpen(false)}/>}
   </div>;
 }

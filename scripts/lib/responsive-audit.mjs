@@ -73,6 +73,9 @@ export async function captureResponsiveAudit(browser, { postId, otherPostId, use
       const replies = await browser.send("Page.captureScreenshot", { format:"jpeg",quality:70 });
       await writeFile(`${directory}/${width}-replies.jpg`,Buffer.from(replies.data,"base64"));
       await browser.navigate("/");
+      await browser.waitFor("document.querySelector('button[aria-label=\"Create post\"]')!==null","floating post button");
+      await browser.evaluate("document.querySelector('button[aria-label=\"Create post\"]').click()");
+      await browser.waitFor("document.querySelector('dialog[open]')!==null","draft dialog");
       await browser.waitFor("document.querySelector('[aria-label=\"Write your post\"]')!==null","draft composer");
       await browser.evaluate(`(() => {
         const canvas=document.createElement('canvas');canvas.width=300;canvas.height=150;

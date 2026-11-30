@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { openPreviewBrowser } from "./lib/preview-browser.mjs";
 import { captureResponsiveAudit, captureGuestResponsiveAudit } from "./lib/responsive-audit.mjs";
 import { checkCommentThreads } from "./lib/comment-thread-checks.mjs";
+import { checkComposeDialog } from "./lib/compose-dialog-checks.mjs";
 
 // Explicitly opt in: creates two confirmed test accounts without sending mail,
 // exercises the configured project, and removes every test account and upload.
@@ -124,12 +125,14 @@ try {
   await browser.fill("input[type=email]", a.email);
   await browser.fill("input[type=password]", a.password);
   await browser.evaluate("document.querySelector('form').requestSubmit()");
-  await browser.waitFor("location.pathname === '/' && document.querySelector('[aria-label=\"Write your post\"]') !== null", "signed-in feed");
+  await browser.waitFor("location.pathname === '/' && document.querySelector('button[aria-label=\"Create post\"]') !== null", "signed-in feed");
+  await checkComposeDialog(browser);
   const uiBody = `Temporary browser publishing verification ${randomUUID()}` +
     (process.env.RUN_RESPONSIVE_AUDIT ? "\n\nLong-link layout check: https://example.invalid/" + "long-unbroken-link-".repeat(12) : "");
   await browser.fill('[aria-label="Write your post"]', uiBody);
   await browser.evaluate("document.querySelector('[aria-label=\"Write your post\"]').closest('form').requestSubmit()");
   await browser.waitFor(`Array.from(document.querySelectorAll('article')).some(article => article.innerText.includes(${JSON.stringify(uiBody)}))`, "published post");
+  await browser.waitFor("document.querySelector('dialog[open]')===null", "publishing closed post dialog");
   const uiPost = checked(await a.client.from("posts").select("id").eq("body", uiBody).eq("author_id", a.id).single(), "Browser post persistence");
   checked(await a.client.from("comments").insert(Array.from({ length: 26 }, (_, index) => ({
     post_id: uiPost.id, author_id: a.id, body: `Temporary paginated reply ${index + 1}`,

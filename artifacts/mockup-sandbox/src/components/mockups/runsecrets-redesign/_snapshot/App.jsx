@@ -1,5 +1,4 @@
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { useEffect } from "react";
 import { useSession } from "./hooks/runsecrets";
 import Shell from "./components/runsecrets/Shell";
 import PostPage from "./pages/runsecrets/PostPage";
@@ -35,16 +34,6 @@ function ShellRoute({ children, privatePage = false }) {
 
 function App() {
   const { loading } = useSession();
-  const { hash } = useLocation();
-  useEffect(() => {
-    if (loading || hash !== "#post-composer") return;
-    const timer = setTimeout(() => {
-      const composer = document.getElementById("post-composer");
-      composer?.scrollIntoView({ block: "center", behavior: "smooth" });
-      composer?.focus({ preventScroll: true });
-    }, 100);
-    return () => clearTimeout(timer);
-  }, [loading, hash]);
   if (loading) return <LoadingScreen/>;
   return <Routes>
     <Route path="/login" element={<AuthPage kind="login"/>}/>

@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { FiClock, FiUsers } from "react-icons/fi";
 import { useSession } from "../../hooks/runsecrets";
-import Composer from "../../components/runsecrets/Composer";
 import Feed, { ConnectionNotice } from "../../components/runsecrets/Feed";
 
 const tabs = [
@@ -49,10 +48,8 @@ export default function HomePage() {
         ))}
       </div>
 
-      <Composer />
       <Feed
         mode={mode}
-        showComposer={false}
         showHeader={false}
         showNotice={false}
       />

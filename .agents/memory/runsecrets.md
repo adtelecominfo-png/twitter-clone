@@ -13,7 +13,13 @@ The user wants an original Gen Z visual design and the full supplied feature bri
 
 **Why:** The user rejected copied visual branding, then explicitly corrected a landing-style redesign that changed the familiar social experience too much.
 
-**How to apply:** Differentiate styling and branding, not the fundamental feed-first experience. Keep the familiar home feed and For you/Following interactions. Comments belong on dedicated post pages, not expanded inline in feeds. Treat the uploaded brief as the product scope, track unfinished capabilities honestly, and never substitute mock accounts or fake successful interactions for connected features.
+**How to apply:** Differentiate styling and branding, not the fundamental feed-first experience. Keep the familiar home feed and For you/Following interactions. Comments belong on dedicated post pages, not expanded inline in feeds. Use the user's [Twitter-clone screenshots](https://github.com/TheAlphamerc/flutter_twitter_clone/tree/master/screenshots) as the layout reference rather than guessing from memory. Treat the uploaded brief as the product scope, track unfinished capabilities honestly, and never substitute mock accounts or fake successful interactions for connected features.
+
+Only the bottom floating + button should open the post dialog, on both desktop and mobile. Remove the inline homepage composer.
+
+**Why:** The user explicitly corrected the nonfloating posting controls and the composer occupying the home feed.
+
+**How to apply:** Preserve this posting interaction when changing the feed or responsive navigation; do not add competing post-dialog entry points.
 
 All password fields must have show/hide eye controls, and authentication emails must use RUNSecrets templates rather than default Supabase templates.
 

@@ -4,7 +4,7 @@ import { FiImage, FiAlertCircle, FiSend, FiX } from "react-icons/fi";
 import { useCreatePost, useSession } from "../../hooks/runsecrets";
 import Avatar from "./Avatar";
 
-export default function Composer({ initialCategory = "post" }) {
+export default function Composer({ initialCategory = "post", onPublished, onSendingChange }) {
   const { profile } = useSession();
   const createPost = useCreatePost();
   const inputRef = useRef(null);
@@ -22,6 +22,10 @@ export default function Composer({ initialCategory = "post" }) {
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
+  useEffect(() => {
+    onSendingChange?.(createPost.isPending);
+  }, [createPost.isPending, onSendingChange]);
+
   if (!profile) return <div className="mx-4 my-4 rounded-[22px] bg-[#201b29] p-5 sm:mx-6"><div className="flex items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-[14px] bg-[#b69aff]/15 text-lg text-[#d1bdff]">?</span><div className="flex-1"><p className="font-display text-base font-extrabold tracking-tight">Got something on your mind?</p><p className="mt-1 text-sm text-[#9992a8]">Get your anonymous handle and drop it here.</p><Link to="/signup" className="pill-button mt-4 inline-flex rounded-full bg-[#c7f36b] px-4 py-2.5 text-xs font-extrabold text-[#1b2011]">Make your corner</Link></div></div></div>;
 
   const submit = async (event) => {
@@ -33,11 +37,12 @@ export default function Composer({ initialCategory = "post" }) {
       setBody(""); setFile(null); setWarning(false); setCategory(initialCategory);
       if (inputRef.current) inputRef.current.value = "";
       setMessage("Your thought is out there.");
+      onPublished?.();
     } catch (error) { setMessage(error?.message || "That didn’t go through. Try once more."); }
   };
 
   return <form onSubmit={submit} className="run-composer mx-4 my-4 rounded-[22px] border border-white/[.07] bg-[#1b1723] p-4 sm:mx-6 sm:p-5">
-    <div className="flex gap-3"><Avatar profile={profile} size="md"/><textarea id="post-composer" value={body} onChange={(e) => setBody(e.target.value)} maxLength={2000} rows={3} className="field min-h-[96px] resize-y border-0 bg-transparent px-0 py-1 text-[15px] leading-6 shadow-none focus:border-transparent focus:ring-0 focus:shadow-none" placeholder="Okay, so here's the thing..." aria-label="Write your post" /></div>
+    <div className="flex gap-3"><Avatar profile={profile} size="md"/><textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={2000} rows={3} className="field min-h-[96px] resize-y border-0 bg-transparent px-0 py-1 text-[15px] leading-6 shadow-none focus:border-transparent focus:ring-0 focus:shadow-none" placeholder="Okay, so here's the thing..." aria-label="Write your post" /></div>
     {preview && <img src={preview} alt="Image preview before publishing" className="mt-3 max-h-72 w-full rounded-2xl object-contain"/>}
     {file && <div className="mt-3 flex max-w-full items-center gap-2 rounded-2xl bg-white/[.06] px-3 py-2 text-xs text-[#d0c9d8]"><FiImage className="shrink-0"/><span title={file.name} className="min-w-0 flex-1 truncate">{file.name}</span><button className="grid h-11 w-11 shrink-0 place-items-center" type="button" onClick={() => { setFile(null); if (inputRef.current) inputRef.current.value = ""; }} aria-label="Remove attached image"><FiX/></button></div>}
     <div className="composer-tools mt-3 flex flex-wrap items-center gap-2 border-t border-white/[.07] pt-3">

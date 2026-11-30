@@ -70,6 +70,15 @@ try {
     assert(!await evaluate("document.body.innerText.includes('Something went wrong')"), `Crash state on ${route}`);
     console.log(`PASS route ${route}`);
   }
+  await navigate("/explore?compose-check=1");
+  assert(await evaluate("document.querySelector('.feed-frame .run-composer')===null"), "Guest feed contains an inline composer");
+  await evaluate("document.querySelector('[aria-label=\"Create post\"]').click()");
+  for(let attempt=0;attempt<30;attempt++) {
+    if(await evaluate("location.pathname==='/login'"))break;
+    await sleep(100);
+  }
+  assert(await evaluate("location.pathname==='/login' && new URLSearchParams(location.search).get('next')==='/explore?compose-check=1'"),"Guest post button did not preserve the return destination");
+  console.log("PASS guest floating post button and return destination");
   for (const route of ["/settings", "/bookmarks", "/notifications"]) {
     await navigate(route);
     assert(await evaluate("location.pathname === '/login'"), `Private page not protected: ${route}`);

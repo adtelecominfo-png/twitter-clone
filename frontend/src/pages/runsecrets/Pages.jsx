@@ -6,7 +6,6 @@ import useBackendStatus from "../../hooks/useBackendStatus";
 import Avatar from "../../components/runsecrets/Avatar";
 import Brand from "../../components/runsecrets/Brand";
 import Feed, { ConnectionNotice } from "../../components/runsecrets/Feed";
-import Composer from "../../components/runsecrets/Composer";
 import PostCard from "../../components/runsecrets/PostCard";
 import PasswordInput from "../../components/common/PasswordInput";
 import { safeNextPath } from "../../lib/auth-navigation";
@@ -20,11 +19,11 @@ export function HomePage() {
   const [mode, setMode] = useState("latest");
   return <><div className={pageTop}><div className="flex items-center justify-between"><div><h1 className="font-display text-[21px] font-extrabold tracking-[-.055em]">The lounge</h1><p className="mt-1 text-xs text-[#898293]">Campus life, with the volume turned up.</p></div><span className="acid-chip rounded-full px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-[.12em]">a little less polished</span></div>
     <div className="mt-4 flex gap-2"><button onClick={() => setMode("latest")} className={`rounded-full px-4 py-2 text-xs font-bold transition ${mode === "latest" ? "bg-[#c9adff] text-[#251b31]" : "bg-white/[.045] text-[#aaa2b4]"}`}>For everyone</button><button onClick={() => setMode("following")} className={`rounded-full px-4 py-2 text-xs font-bold transition ${mode === "following" ? "bg-[#c9adff] text-[#251b31]" : "bg-white/[.045] text-[#aaa2b4]"}`}>My orbit</button></div>
-  </div><ConnectionNotice/><Composer/><Feed mode={mode}/></>;
+  </div><ConnectionNotice/><Feed mode={mode}/></>;
 }
 
 export function FeedPage({ mode, title, subtitle, category }) {
-  return <Feed mode={mode} category={category} showComposer={mode !== "bookmarks"} title={title} subtitle={subtitle}/>;
+  return <Feed mode={mode} category={category} title={title} subtitle={subtitle}/>;
 }
 
 export function ExplorePage() {
@@ -69,7 +68,7 @@ export function ProfilePage() {
   {followMessage && <p role="alert" className="mt-3 text-xs text-[#ff9caa]">{followMessage}</p>}
   {own && <Link to="/settings" className="mt-4 inline-flex items-center gap-2 rounded-full border border-white/10 px-4 py-2 text-xs font-bold text-[#d0c5df] hover:bg-white/[.05]"><FiSettings/>Edit my corner</Link>}
   <div className="mt-5 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.16em] text-[#c7f36b]"><span className="h-1.5 w-1.5 rounded-full bg-[#c7f36b]"/> Public corner · no email shown</div>
-  </div><Feed mode="latest" authorId={person.id} title="Their thoughts" subtitle="The things they’ve put out there." showComposer={false}/></>;
+   </div><Feed mode="latest" authorId={person.id} title="Their thoughts" subtitle="The things they’ve put out there."/></>;
 }
 function ProfileSkeleton() { return <div className="animate-pulse p-7"><div className="h-8 w-36 rounded bg-white/[.06]"/><div className="mt-7 h-20 rounded-2xl bg-white/[.06]"/><div className="mt-5 h-32 rounded-2xl bg-white/[.04]"/></div>; }
 
@@ -226,6 +225,6 @@ export function WelcomePage() {
     {!profile && <section className="relative mx-4 mt-4 overflow-hidden rounded-[24px] bg-[#221b2d] p-5 sm:mx-6 sm:p-6"><div className="absolute -right-9 -top-8 h-40 w-40 rounded-full border border-[#c9adff]/15"/><div className="absolute right-8 top-10 h-16 w-16 rounded-full bg-[#f09dd3]/10 blur-xl"/><div className="relative"><div className="inline-flex items-center gap-2 rounded-full bg-[#c7f36b]/10 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-[.12em] text-[#d5f68f]"><FiZap/>No polish required</div><h2 className="font-display mt-4 max-w-md text-[25px] font-extrabold leading-[1.05] tracking-[-.055em] sm:text-[31px]">Your inside thought<br/>can come <span className="text-[#c9adff]">outside.</span></h2><p className="mt-3 max-w-sm text-sm leading-6 text-[#a9a0b2]">A real campus social space for candid thoughts, questions, and confessions. Show up as a handle, not a highlight reel.</p><div className="mt-5 flex flex-wrap gap-2"><Link to="/signup" className="pill-button rounded-full bg-[#c7f36b] px-5 py-3 text-xs font-extrabold text-[#1b2011]">Find your corner</Link><Link to="/login" className="pill-button rounded-full border border-white/10 px-5 py-3 text-xs font-bold text-[#d2c9dc] hover:bg-white/[.05]">I’m already in</Link></div><p className="mt-4 text-[10px] leading-4 text-[#81798d]">Pseudonymous public profiles; not a promise of absolute anonymity.</p></div></section>}
     <ConnectionNotice/>
     <div className="mt-5 flex items-center justify-between px-5 sm:px-6"><div><h2 className="font-display font-extrabold tracking-tight">What’s being said</h2><p className="mt-1 text-xs text-[#898293]">No fake chatter. Just the real feed.</p></div><div className="flex gap-1 rounded-full bg-white/[.04] p-1">{profile && <button onClick={() => setMode("following")} className={`rounded-full px-3 py-2 text-[10px] font-bold ${mode === "following" ? "bg-[#c9adff] text-[#251b31]" : "text-[#aaa2b4]"}`}>My orbit</button>}<button onClick={() => setMode("latest")} className={`rounded-full px-3 py-2 text-[10px] font-bold ${mode === "latest" ? "bg-[#c9adff] text-[#251b31]" : "text-[#aaa2b4]"}`}>Latest</button><button onClick={() => setMode("trending")} className={`rounded-full px-3 py-2 text-[10px] font-bold ${mode === "trending" ? "bg-[#c9adff] text-[#251b31]" : "text-[#aaa2b4]"}`}>Buzz</button></div></div>
-    <Feed mode={mode} showHeader={false} showNotice={false} showComposer={Boolean(profile)}/>
+    <Feed mode={mode} showHeader={false} showNotice={false}/>
   </>;
 }
