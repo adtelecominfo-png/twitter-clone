@@ -1,0 +1,55 @@
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { FiImage, FiAlertCircle, FiSend, FiX } from "react-icons/fi";
+import { useCreatePost, useSession } from "../../hooks/runsecrets";
+import Avatar from "./Avatar";
+
+export default function Composer({ initialCategory = "post" }) {
+  const { profile } = useSession();
+  const createPost = useCreatePost();
+  const inputRef = useRef(null);
+  const [body, setBody] = useState("");
+  const [category, setCategory] = useState(initialCategory);
+  const [warning, setWarning] = useState(false);
+  const [file, setFile] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    if (!file) { setPreview(null); return; }
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  if (!profile) return <div className="mx-4 my-4 rounded-[22px] bg-[#201b29] p-5 sm:mx-6"><div className="flex items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-[14px] bg-[#b69aff]/15 text-lg text-[#d1bdff]">?</span><div className="flex-1"><p className="font-display text-base font-extrabold tracking-tight">Got something on your mind?</p><p className="mt-1 text-sm text-[#9992a8]">Get your anonymous handle and drop it here.</p><Link to="/signup" className="pill-button mt-4 inline-flex rounded-full bg-[#c7f36b] px-4 py-2.5 text-xs font-extrabold text-[#1b2011]">Make your corner</Link></div></div></div>;
+
+  const submit = async (event) => {
+    event.preventDefault();
+    if (!body.trim() && !file) return;
+    setMessage("");
+    try {
+      await createPost.mutateAsync({ body: body.trim(), category, content_warning: warning ? "Sensitive content" : "", file });
+      setBody(""); setFile(null); setWarning(false); setCategory(initialCategory);
+      if (inputRef.current) inputRef.current.value = "";
+      setMessage("Your thought is out there.");
+    } catch (error) { setMessage(error?.message || "That didn’t go through. Try once more."); }
+  };
+
+  return <form onSubmit={submit} className="mx-4 my-4 rounded-[22px] border border-white/[.07] bg-[#1b1723] p-4 sm:mx-6 sm:p-5">
+    <div className="flex gap-3"><Avatar profile={profile} size="md"/><textarea id="post-composer" value={body} onChange={(e) => setBody(e.target.value)} maxLength={2000} rows={3} className="field min-h-[96px] resize-y border-0 bg-transparent px-0 py-1 text-[15px] leading-6 shadow-none focus:border-transparent focus:ring-0 focus:shadow-none" placeholder="Okay, so here's the thing..." aria-label="Write your post" /></div>
+    {preview && <img src={preview} alt="Image preview before publishing" className="mt-3 max-h-72 w-full rounded-2xl object-contain"/>}
+    {file && <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-white/[.06] px-3 py-2 text-xs text-[#d0c9d8]"><FiImage/>{file.name}<button type="button" onClick={() => { setFile(null); if (inputRef.current) inputRef.current.value = ""; }} aria-label="Remove attached image"><FiX/></button></div>}
+    <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/[.07] pt-3">
+      <label className="pill-button flex cursor-pointer items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold text-[#b9a0ec] hover:bg-white/[.05]"><FiImage/><span>Photo</span><input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] || null)} aria-label="Attach a photo"/></label>
+      <button type="button" onClick={() => setWarning((value) => !value)} className={`pill-button flex items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold ${warning ? "bg-[#f09dd3]/15 text-[#f2b1da]" : "text-[#9f97ac] hover:bg-white/[.05]"}`}><FiAlertCircle/>Content note</button>
+      <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Post category" className="ml-auto max-w-[130px] rounded-full border border-white/[.07] bg-[#221d2b] px-3 py-2 text-xs text-[#c9c1d3] outline-none">
+        <option value="post">A thought</option><option value="confession">Confession</option><option value="question">Question</option>
+      </select>
+      <button disabled={(!body.trim() && !file) || createPost.isPending} className="pill-button inline-flex items-center gap-2 rounded-full bg-[#c7f36b] px-4 py-2.5 text-xs font-extrabold text-[#1b2011] disabled:cursor-not-allowed disabled:opacity-45">{createPost.isPending ? "Sending…" : "Let it out"}<FiSend/></button>
+    </div>
+    {warning && <p className="mt-3 text-xs text-[#e5a6d0]">A content note will be attached so people can choose before opening.</p>}
+    {message && !createPost.error && <p aria-live="polite" className="mt-3 text-xs text-[#c7f36b]">{message}</p>}
+    {createPost.error && <p role="alert" className="mt-3 text-xs text-[#ff9caa]">{message || createPost.error.message || "Could not publish. Please try again."}</p>}
+  </form>;
+}

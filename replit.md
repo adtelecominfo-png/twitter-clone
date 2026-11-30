@@ -8,11 +8,11 @@ The Replit preview runs the React frontend on port 5000:
 npm run dev --prefix frontend
 ```
 
-The frontend proxies `/api` requests to `http://127.0.0.1:5001`. The backend can be started separately on that port with `PORT=5001 npm run dev` once its environment is configured.
+The redesigned frontend connects directly to Supabase. It does not need the imported Express/MongoDB backend running.
 
 ## Backend configuration
 
-Copy `.env-sample` to `.env` and provide the required MongoDB and Cloudinary values before starting the backend. Do not commit `.env` or put credentials in source code.
+Apply the SQL migration and configure Supabase following `supabase/README.md`. The frontend needs `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` (or the legacy anon key). Do not use a service-role key in browser code. Until configured, the app shows a clear setup notice and does not simulate successful accounts or posts.
 
 ## Production build
 
@@ -20,4 +20,4 @@ Copy `.env-sample` to `.env` and provide the required MongoDB and Cloudinary val
 npm run build
 ```
 
-This builds the frontend into `frontend/dist`. A static deployment of that folder contains only the website assets; the Express API and MongoDB-backed features require a separately hosted backend and database.
+This builds the frontend into `frontend/dist`. A static deployment of that folder contains only the website assets, not Replit configuration or development tooling. Supabase hosts authentication, database, and storage separately. The GitHub repository export/push preference has not yet been clarified; no remote push or deployment has been performed.

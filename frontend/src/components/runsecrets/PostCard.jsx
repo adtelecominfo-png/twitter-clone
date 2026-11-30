@@ -1,0 +1,86 @@
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { FiHeart, FiMessageCircle, FiRepeat, FiBookmark, FiMoreHorizontal, FiShare2, FiFlag, FiTrash2, FiChevronDown } from "react-icons/fi";
+import { usePostAction, useSession } from "../../hooks/runsecrets";
+import Avatar from "./Avatar";
+
+function ago(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const diff = Math.max(0, Date.now() - date.getTime());
+  if (diff < 60_000) return "just now";
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m`;
+  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h`;
+  return `${Math.floor(diff / 86_400_000)}d`;
+}
+
+export default function PostCard({ post }) {
+  const { profile } = useSession();
+  const action = usePostAction();
+  const navigate = useNavigate();
+  const [openComments, setOpenComments] = useState(false);
+  const [comment, setComment] = useState("");
+  const [showMenu, setShowMenu] = useState(false);
+  const [showReport, setShowReport] = useState(false);
+  const [reportReason, setReportReason] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [showContent, setShowContent] = useState(!post.content_warning);
+  const [notice, setNotice] = useState("");
+  const [noticeError, setNoticeError] = useState(false);
+  const author = post.author || {};
+  const liked = post.likes?.some((like) => like.user_id === profile?.id);
+  const saved = post.bookmarks?.some((item) => item.user_id === profile?.id);
+  const reposted = post.reposts?.some((item) => item.user_id === profile?.id);
+  const act = async (kind, body) => {
+    if (!profile) { navigate("/login"); return; }
+    if (action.isPending) return false;
+    try { await action.mutateAsync({ action: kind, postId: post.id, ...(body ? { body } : {}) }); setNoticeError(false); setNotice(kind === "report" ? "Thanks. Your report has been sent for review." : "Done."); return true; }
+    catch (error) { setNoticeError(true); setNotice(error?.message || "That action didn’t go through."); return false; }
+  };
+  const share = async () => {
+    try { await navigator.clipboard.writeText(`${window.location.origin}/post/${post.id}`); setNoticeError(false); setNotice("Link copied."); }
+    catch { setNoticeError(true); setNotice("Could not copy the link on this device."); }
+  };
+  const submitComment = async (event) => { event.preventDefault(); if (!comment.trim()) return; if (await act("comment", comment.trim())) setComment(""); };
+  const ownPost = profile?.id === post.author_id;
+  const imageAlt = `Image posted by ${author.display_name || author.username || "a campus member"}`;
+  return <article id={`post-${post.id}`} className="post-row relative border-b border-white/[.07] px-4 py-5 transition-colors hover:bg-white/[.012] sm:px-6">
+    <div className="flex gap-3">
+      <Link to={author.username ? `/profile/${author.username}` : "/explore"} aria-label={`View ${author.display_name || author.username || "member"}'s profile`}><Avatar profile={author}/></Link>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <Link to={author.username ? `/profile/${author.username}` : "/explore"} className="truncate text-sm font-bold hover:text-[#d3bdff]">{author.display_name || "Campus voice"}</Link>
+          {author.username && <span className="truncate text-xs text-[#777083]">@{author.username}</span>}
+          <span className="text-xs text-[#777083]">· {ago(post.created_at)}</span>
+          <button onClick={() => setShowMenu((v) => !v)} aria-label="Post options" className="ml-auto rounded-full p-2 text-[#81798d] hover:bg-white/[.07] hover:text-white"><FiMoreHorizontal/></button>
+          {showMenu && <div className="absolute right-5 z-10 mt-28 min-w-40 rounded-2xl border border-white/10 bg-[#282331] p-1.5 shadow-xl">
+            {ownPost ? <button onClick={() => { setConfirmDelete(true); setShowMenu(false); }} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs text-[#ff9caa] hover:bg-white/[.06]"><FiTrash2/>Delete post</button> : <button onClick={() => { setShowReport(true); setShowMenu(false); }} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs text-[#f0b9d7] hover:bg-white/[.06]"><FiFlag/>Report post</button>}
+          </div>}
+        </div>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {post.category && <span className="rounded-full bg-[#b69aff]/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[.1em] text-[#c7b2f0]">{post.category}</span>}
+          {post.content_warning && <span className="rounded-full bg-[#f09dd3]/10 px-2.5 py-1 text-[10px] font-bold text-[#efafd7]">content note</span>}
+        </div>
+        {post.content_warning && !showContent ? <button onClick={() => setShowContent(true)} className="warning-box mt-3 flex w-full items-center justify-between rounded-2xl px-4 py-3 text-left text-sm text-[#efb0d7]">{post.content_warning}. Open anyway? <FiChevronDown/></button> : <p className="mt-3 whitespace-pre-wrap break-words text-[14px] leading-[1.75] text-[#e7e1ed]">{post.body}</p>}
+        {post.media_url && showContent && <img src={post.media_url} alt={imageAlt} loading="lazy" className="mt-3 max-h-[420px] w-full rounded-[20px] border border-white/[.06] object-cover"/>}
+        <div className="mt-4 flex max-w-[460px] items-center justify-between text-[#90889d]">
+          <button onClick={() => setOpenComments((v) => !v)} aria-label={`${post.comments?.length || 0} comments`} className="pill-button flex items-center gap-2 rounded-full px-2.5 py-2 hover:bg-[#b69aff]/10 hover:text-[#c9adff]"><FiMessageCircle size={16}/><span className="text-xs">{post.comments?.length || 0}</span></button>
+          <button onClick={() => act("repost")} aria-label="Repost" className={`pill-button flex items-center gap-2 rounded-full px-2.5 py-2 hover:bg-[#c7f36b]/10 hover:text-[#c7f36b] ${reposted ? "text-[#c7f36b]" : ""}`}><FiRepeat size={16}/><span className="text-xs">{post.reposts?.length || 0}</span></button>
+          <button onClick={() => act("like")} aria-label={liked ? "Unlike" : "Like"} className={`pill-button flex items-center gap-2 rounded-full px-2.5 py-2 hover:bg-[#f09dd3]/10 hover:text-[#f09dd3] ${liked ? "text-[#f09dd3]" : ""}`}><FiHeart size={16} fill={liked ? "currentColor" : "none"}/><span className="text-xs">{post.likes?.length || 0}</span></button>
+          <button onClick={() => act("bookmark")} aria-label={saved ? "Remove bookmark" : "Bookmark"} className={`pill-button rounded-full p-2 hover:bg-[#b69aff]/10 hover:text-[#c9adff] ${saved ? "text-[#c9adff]" : ""}`}><FiBookmark size={16} fill={saved ? "currentColor" : "none"}/></button>
+          <button onClick={share} aria-label="Share post link" className="pill-button rounded-full p-2 hover:bg-white/[.07] hover:text-white"><FiShare2 size={16}/></button>
+        </div>
+        {notice && <p aria-live="polite" className={`mt-2 text-xs ${noticeError ? "text-[#ff9caa]" : "text-[#a9dccd]"}`}>{notice}</p>}
+        {showReport && <form onSubmit={async (event) => { event.preventDefault(); if (!reportReason.trim()) return; const sent = await act("report", reportReason.trim()); if (sent) { setReportReason(""); setShowReport(false); } }} className="warning-box mt-3 rounded-[17px] p-3.5">
+          <label className="block text-xs font-bold text-[#efb0d7]">What’s the concern?<textarea required maxLength={1000} value={reportReason} onChange={(event) => setReportReason(event.target.value)} className="field mt-2 min-h-20 resize-y px-3 py-2 text-xs" placeholder="Tell us what feels off. Reports are for review, not public replies."/></label>
+          <div className="mt-2 flex justify-end gap-2"><button type="button" onClick={() => setShowReport(false)} className="rounded-full px-3 py-2 text-xs text-[#b5a9b9] hover:bg-white/[.05]">Cancel</button><button disabled={!reportReason.trim() || action.isPending} className="rounded-full bg-[#f09dd3] px-3 py-2 text-xs font-extrabold text-[#281a26] disabled:opacity-40">{action.isPending ? "Sending…" : "Send report"}</button></div>
+        </form>}
+        {confirmDelete && <div role="dialog" aria-modal="true" aria-label="Confirm post deletion" className="mt-3 rounded-[17px] border border-[#ff9caa]/20 bg-[#ff9caa]/[.055] p-4"><p className="text-sm font-bold text-[#ffc0c7]">Delete this thought?</p><p className="mt-1 text-xs text-[#ad9399]">This can’t be undone.</p><div className="mt-3 flex justify-end gap-2"><button onClick={() => setConfirmDelete(false)} className="rounded-full px-3 py-2 text-xs text-[#b5a9b9] hover:bg-white/[.05]">Keep it</button><button onClick={async () => { await act("delete"); setConfirmDelete(false); }} disabled={action.isPending} className="rounded-full bg-[#ff9caa] px-3 py-2 text-xs font-extrabold text-[#28191d] disabled:opacity-40">Delete</button></div></div>}
+        {openComments && <div className="mt-3 border-l border-[#c9adff]/20 pl-3">
+          {(post.comments || []).map((item) => <div key={item.id} className="mb-3 flex gap-2.5"><Avatar profile={item.author} size="sm"/><div className="min-w-0"><p className="text-xs font-bold">{item.author?.display_name || item.author?.username || "Campus voice"} <span className="ml-1 font-normal text-[#81798d]">· {ago(item.created_at)}</span></p><p className="mt-1 text-sm leading-5 text-[#c9c2d1]">{item.body}</p></div></div>)}
+          {profile ? <form onSubmit={submitComment} className="flex gap-2"><input value={comment} onChange={(e) => setComment(e.target.value)} className="field px-3 py-2 text-xs" placeholder="Add a kind-ish reply…" aria-label="Write a comment"/><button disabled={!comment.trim() || action.isPending} className="rounded-full bg-[#b69aff]/15 px-3 text-xs font-bold text-[#d0bdff] disabled:opacity-40">Reply</button></form> : <Link to="/login" className="text-xs font-bold text-[#c9adff]">Sign in to join this conversation</Link>}
+        </div>}
+      </div>
+    </div>
+  </article>;
+}

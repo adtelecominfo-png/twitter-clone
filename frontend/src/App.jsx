@@ -1,62 +1,69 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { useEffect } from "react";
+import { useSession } from "./hooks/runsecrets";
+import Shell from "./components/runsecrets/Shell";
+import PostPage from "./pages/runsecrets/PostPage";
+import {
+  AuthPage,
+  CommunitiesPage,
+  ExplorePage,
+  FeedPage,
+  NotificationsPage,
+  ProfilePage,
+  SafetyPage,
+  SettingsPage,
+  WelcomePage,
+} from "./pages/runsecrets/Pages";
 
-import HomePage from "./pages/home/HomePage";
-import LoginPage from "./pages/auth/login/LoginPage";
-import SignUpPage from "./pages/auth/signup/SignUpPage";
-import NotificationPage from "./pages/notification/NotificationPage";
-import ProfilePage from "./pages/profile/ProfilePage";
+function LoadingScreen() {
+  return <div className="app-shell grid min-h-[100dvh] place-items-center px-6"><div className="w-full max-w-sm animate-pulse"><div className="mx-auto h-12 w-12 rounded-[17px] bg-[#b69aff]/15"/><div className="mx-auto mt-5 h-4 w-36 rounded-full bg-white/[.08]"/><div className="mx-auto mt-3 h-3 w-52 rounded-full bg-white/[.05]"/><div className="mt-10 h-24 rounded-[22px] bg-white/[.04]"/></div></div>;
+}
 
-import Sidebar from "./components/common/Sidebar";
-import RightPanel from "./components/common/RightPanel";
+function NeedAccount({ children }) {
+  const { profile, loading } = useSession();
+  const location = useLocation();
+  if (loading) return <LoadingScreen/>;
+  if (!profile) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace/>;
+  return children;
+}
 
-import { Toaster } from "react-hot-toast";
-import { useQuery } from "@tanstack/react-query";
-import LoadingSpinner from "./components/common/LoadingSpinner";
+function ShellRoute({ children, privatePage = false }) {
+  const body = privatePage ? <NeedAccount>{children}</NeedAccount> : children;
+  return <Shell>{body}</Shell>;
+}
 
 function App() {
-	const { data: authUser, isLoading } = useQuery({
-		// we use queryKey to give a unique name to our query and refer to it later
-		queryKey: ["authUser"],
-		queryFn: async () => {
-			try {
-				const res = await fetch("/api/auth/me");
-				const data = await res.json();
-				if (data.error) return null;
-				if (!res.ok) {
-					throw new Error(data.error || "Something went wrong");
-				}
-				console.log("authUser is here:", data);
-				return data;
-			} catch (error) {
-				throw new Error(error);
-			}
-		},
-		retry: false,
-	});
+  const { loading } = useSession();
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (loading || hash !== "#post-composer") return;
+    const timer = setTimeout(() => {
+      const composer = document.getElementById("post-composer");
+      composer?.scrollIntoView({ block: "center", behavior: "smooth" });
+      composer?.focus({ preventScroll: true });
+    }, 100);
+    return () => clearTimeout(timer);
+  }, [loading, hash]);
+  if (loading) return <LoadingScreen/>;
+  return <Routes>
+    <Route path="/login" element={<AuthPage kind="login"/>}/>
+    <Route path="/signup" element={<AuthPage kind="signup"/>}/>
+    <Route path="/forgot-password" element={<AuthPage kind="forgot"/>}/>
+    <Route path="/reset-password" element={<AuthPage kind="reset"/>}/>
 
-	if (isLoading) {
-		return (
-			<div className='h-screen flex justify-center items-center'>
-				<LoadingSpinner size='lg' />
-			</div>
-		);
-	}
-
-	return (
-		<div className='flex max-w-6xl mx-auto'>
-			{/* Common component, bc it's not wrapped with Routes */}
-			{authUser && <Sidebar />}
-			<Routes>
-				<Route path='/' element={authUser ? <HomePage /> : <Navigate to='/login' />} />
-				<Route path='/login' element={!authUser ? <LoginPage /> : <Navigate to='/' />} />
-				<Route path='/signup' element={!authUser ? <SignUpPage /> : <Navigate to='/' />} />
-				<Route path='/notifications' element={authUser ? <NotificationPage /> : <Navigate to='/login' />} />
-				<Route path='/profile/:username' element={authUser ? <ProfilePage /> : <Navigate to='/login' />} />
-			</Routes>
-			{authUser && <RightPanel />}
-			<Toaster />
-		</div>
-	);
+    <Route path="/" element={<ShellRoute><WelcomePage/></ShellRoute>}/>
+    <Route path="/explore" element={<ShellRoute><ExplorePage/></ShellRoute>}/>
+    <Route path="/post/:postId" element={<ShellRoute><PostPage/></ShellRoute>}/>
+    <Route path="/trending" element={<ShellRoute><FeedPage mode="trending" title="Campus buzz" subtitle="The conversations picking up around campus."/></ShellRoute>}/>
+    <Route path="/confessions" element={<ShellRoute><FeedPage mode="latest" category="confession" title="Confession booth" subtitle="Unfiltered, with care."/></ShellRoute>}/>
+    <Route path="/communities" element={<ShellRoute><CommunitiesPage/></ShellRoute>}/>
+    <Route path="/bookmarks" element={<ShellRoute privatePage><FeedPage mode="bookmarks" title="Tucked away" subtitle="Thoughts you saved for later."/></ShellRoute>}/>
+    <Route path="/notifications" element={<ShellRoute privatePage><NotificationsPage/></ShellRoute>}/>
+    <Route path="/profile/:username" element={<ShellRoute><ProfilePage/></ShellRoute>}/>
+    <Route path="/settings" element={<ShellRoute privatePage><SettingsPage/></ShellRoute>}/>
+    <Route path="/safety" element={<ShellRoute><SafetyPage/></ShellRoute>}/>
+    <Route path="*" element={<Navigate to="/" replace/>}/>
+  </Routes>;
 }
 
 export default App;

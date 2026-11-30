@@ -24,3 +24,10 @@ dist-ssr
 *.sw?
 
 .env
+.env.*
+!.env.example
+!.env-sample
+/generated-artifacts/
+/attached_assets/
+/.cache/
+/.upm/
