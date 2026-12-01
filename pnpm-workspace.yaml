@@ -170,3 +170,5 @@ overrides:
   esbuild: "0.28.2"
   # orval pins js-yaml to an exact version older than the CVE fix (>=4.3.2)
   js-yaml: '4.3.2'
+  # Replit's package firewall blocks cross-spawn 7.0.6; v8.0.0 is the upstream drop-in API release for Node 22+.
+  "execa>cross-spawn": "8.0.0"
