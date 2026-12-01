@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/runsecrets-admin/"
+title = "RUNSecrets Admin"
+description = "A separate, MFA-gated moderation and operations app for authorized RUNSecrets moderators, connected to the existing Supabase project with server-enforced roles and audit records."
+version = "1.0.0"
+id = "artifacts/runsecrets-admin"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/runsecrets-admin/" ]
+localPort = 18465
+
+[services.development]
+run = "pnpm --filter @workspace/runsecrets-admin run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/runsecrets-admin", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/runsecrets-admin/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "18465"
+BASE_PATH = "/runsecrets-admin/"

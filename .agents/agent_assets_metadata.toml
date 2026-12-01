@@ -1,0 +1,16 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "-voHPXYxTljpzuyOJY2q9"
+uri = "file://generated-artifacts/runsecrets-github-source.zip"
+type = "unspecified"
+title = "RUNSecrets website-only GitHub source"
+description = "Downloadable source package with the student website, MFA-gated staff console, and Supabase migrations; Replit project and agent files are excluded."
+logical_id = "1c6bb364-8de1-4dfa-aebf-f1fc800795e2"
+content_hash = "sha256:2c7f1e8e788c67357e84accc1445c58da1fcee26c75c83dce4520927acdaf934"
+size = 849604
+mtime_ms = 1796114952770
+storage_uri = "gcs://replit-rams-assets-kirk/rams/assets/repl:181c70c8-2ab7-43ac-b0a7-d47be785f9b1/1c6bb364-8de1-4dfa-aebf-f1fc800795e2/15f51b69-5590-49c1-a88b-60c2a82d2c3d"
+storage_version_token = "1796114971074989"
+content_type = "application/octet-stream"

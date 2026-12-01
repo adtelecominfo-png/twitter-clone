@@ -23,9 +23,12 @@ psql "${psql_args[@]}" -c "insert into auth.users(id, raw_user_meta_data) values
 psql "${psql_args[@]}" -f "$root/supabase/migrations/202612010001_short_student_handles.sql" >/dev/null
 psql "${psql_args[@]}" -f "$root/supabase/migrations/202612010002_account_privacy_preferences.sql" >/dev/null
 psql "${psql_args[@]}" -f "$root/supabase/migrations/202612010003_private_follow_visibility.sql" >/dev/null
+psql "${psql_args[@]}" -f "$root/supabase/migrations/202612010004_moderation_admin_security.sql" >/dev/null
+psql "${psql_args[@]}" -f "$root/supabase/migrations/202612010005_moderator_deactivation.sql" >/dev/null
 psql "${psql_args[@]}" -f "$root/supabase/tests/short-handles.sql"
 psql "${psql_args[@]}" -c "delete from auth.users where id = '33333333-3333-4333-8333-333333333333';" >/dev/null
 psql "${psql_args[@]}" -f "$root/supabase/tests/access-control.sql"
 psql "${psql_args[@]}" -f "$root/supabase/tests/comment-threads.sql"
 psql "${psql_args[@]}" -f "$root/supabase/tests/account-preferences.sql"
+psql "${psql_args[@]}" -f "$root/supabase/tests/moderation-admin.sql"
 echo "Passed isolated schema and ownership tests. Supabase Auth/Storage API integration still requires a live project."

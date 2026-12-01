@@ -65,10 +65,18 @@ The comment-thread migration adds direct parent links and server-maintained repl
 
 ## Current implementation scope
 
-The app implements email sign-in, signup with generated identities, email-confirmation flow, password recovery, public feed and profiles, posts with image uploads and content warnings, likes, replies, reposts, private bookmarks, following, search, in-app notifications, community membership, profile settings, protected accounts with follow requests, protected post images, notification preferences, and reduced-motion/accessibility preferences.
+The student site implements email sign-in, signup with generated identities, email-confirmation flow, password recovery, public feed and profiles, posts with image uploads and content warnings, likes, replies, reposts, private bookmarks, following, search, in-app notifications, community membership, profile settings, protected accounts with follow requests, protected post images, notification preferences, and reduced-motion/accessibility preferences. The separate staff console adds MFA-gated report review, internal notes, assignments, temporary restrictions, post/comment visibility actions, staff roles, and audit history.
 
 The account privacy migration adds `account_preferences`, `follow_requests`, private profile/post policies, and protected media storage. Apply it in timestamp order after the existing short-handle migration.
 
-The full product brief still calls for features that are **not implemented yet**: phone/SMS authentication, verified student eligibility, polls, video/voice uploads, quote reposts, editable replies, controlled identity changes, story publishing and expiry, private and community-specific feeds, private messaging, block/mute controls, advanced audience controls, comprehensive content moderation and appeals, push notifications, account deletion and active-session management, expanded settings/help/legal pages, and a separate secured admin application with MFA.
+## Moderator and administrator access
+
+`202612010004_moderation_admin_security.sql` adds explicit moderator roles, an MFA check based on Supabase Auth's `aal2` claim, a protected report queue, staff-only case notes and assignments, temporary account restrictions, post/comment hide-and-restore actions, and an append-only audit trail. `202612010005_moderator_deactivation.sql` revokes staff access without deleting their historical case notes. Apply both after the earlier account migrations.
+
+The separate staff console is the `RUNSecrets Admin` artifact at `/runsecrets-admin/`. It uses the public Supabase key and the signed-in staff member's session; no service-role key is shipped to the browser. Staff must enroll or verify a TOTP authenticator before the database returns privileged data. Administrators can search anonymous handles, review reports, set limited temporary restrictions, and manage non-admin staff roles. The console never queries Auth emails or private messages.
+
+Never grant the first administrator from browser code. Bootstrap an approved, confirmed Auth account through a trusted operator connection only after the MFA-gated database migration is applied. Verify password-only access remains denied. The first administrator must complete authenticator enrollment before using staff tools.
+
+The full product brief still calls for features that are **not implemented yet**: phone/SMS authentication, verified student eligibility, polls, video/voice uploads, quote reposts, editable replies, controlled identity changes, story publishing and expiry, private and community-specific feeds, anonymous private messaging, block/mute controls, advanced audience controls, appeals, push notifications, account deletion and active-session management, and expanded settings/help/legal pages.
 
 Do not advertise those features as available or treat this foundation as production-ready until those flows and live access-control tests have been completed.
