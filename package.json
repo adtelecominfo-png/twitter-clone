@@ -8,7 +8,7 @@
     "test:supabase": "bash scripts/test-supabase-schema.sh",
     "test:preview": "node scripts/test-preview.mjs",
     "test:live": "node scripts/test-supabase-live.mjs",
-    "test:live:features": "node scripts/test-supabase-safety-live.mjs && node scripts/test-supabase-polls-live.mjs && node scripts/test-supabase-comments-live.mjs && node scripts/test-supabase-quotes-live.mjs && node scripts/test-supabase-messages-live.mjs",
+    "test:live:features": "node scripts/test-supabase-safety-live.mjs && node scripts/test-supabase-polls-live.mjs && node scripts/test-supabase-comments-live.mjs && node scripts/test-supabase-quotes-live.mjs && node scripts/test-supabase-messages-live.mjs && node scripts/test-supabase-stories-live.mjs && node scripts/test-supabase-communities-live.mjs",
     "preinstall": "sh -c 'rm -f package-lock.json yarn.lock; case \"$npm_config_user_agent\" in pnpm/*) ;; *) echo \"Use pnpm instead\" >&2; exit 1 ;; esac'",
     "build": "pnpm run typecheck && pnpm -r --if-present run build",
     "typecheck:libs": "tsc --build",

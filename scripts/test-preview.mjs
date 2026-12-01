@@ -131,12 +131,18 @@ try {
       console.log("PASS connected signup form is available; no live account created");
     }
   }
-  for (const width of [320, 390, 680, 768, 960, 1024, 1280, 1440]) {
+  for (const width of [320, 390, 680, 768, 960, 1024, 1280, 1440, 1600]) {
     await send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: width <= 680 });
     for (const route of ["/", "/signup", "/explore", "/communities", "/safety"]) {
       await navigate(route);
       const dimensions = await evaluate("({width:innerWidth,scroll:document.documentElement.scrollWidth})");
       assert(dimensions.scroll <= dimensions.width, `Horizontal overflow at ${width}px on ${route}: ${JSON.stringify(dimensions)}`);
+      if (width >= 1440 && route === "/") {
+        const wideLayout = await evaluate("(() => { const shell=document.querySelector('.shell-layout')?.getBoundingClientRect(); const feed=document.querySelector('.feed-frame')?.getBoundingClientRect(); const rail=document.querySelector('.right-rail'); return { shell:shell?.width || 0, feed:feed?.width || 0, railVisible:rail && getComputedStyle(rail).display !== 'none', viewport:document.documentElement.clientWidth }; })()");
+        assert(wideLayout.shell >= wideLayout.viewport - 2, `The desktop shell does not fill the ${width}px viewport: ${JSON.stringify(wideLayout)}`);
+        assert(wideLayout.feed >= wideLayout.viewport * 0.45, `The main feed is too narrow for a ${width}px screen: ${JSON.stringify(wideLayout)}`);
+        assert(wideLayout.railVisible, `The available desktop side panel is hidden at ${width}px.`);
+      }
     }
     console.log(`PASS responsive layout ${width}px`);
   }

@@ -13,6 +13,8 @@ export type Summary = {
 export type ReportCase = {
   report_id: string;
   post_id: string | null;
+  story_id: string | null;
+  target_type: 'post' | 'story' | 'removed';
   reporter_id: string;
   reporter_username: string | null;
   reason: string;
@@ -24,6 +26,13 @@ export type ReportCase = {
   post_moderation_status: 'visible' | 'hidden' | null;
   post_media_url: string | null;
   post_media_path: string | null;
+  story_body: string | null;
+  story_caption: string | null;
+  story_author_id: string | null;
+  story_author_username: string | null;
+  story_kind: 'text' | 'image' | 'video' | null;
+  story_media_path: string | null;
+  story_moderation_status: 'visible' | 'hidden' | null;
   assigned_to: string | null;
 };
 
@@ -157,7 +166,7 @@ export async function clearAccountRestriction(userId: string, reason: string) {
 }
 
 export async function setContentVisibility(
-  kind: 'post' | 'comment',
+  kind: 'post' | 'comment' | 'story',
   contentId: string,
   visible: boolean,
   reason: string,

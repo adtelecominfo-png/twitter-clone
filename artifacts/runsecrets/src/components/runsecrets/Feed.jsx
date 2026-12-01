@@ -29,8 +29,8 @@ export function ConnectionNotice() {
   </div>;
 }
 
-export default function Feed({ mode = "latest", search = "", authorId = null, category = null, showHeader = true, showNotice = true, title }) {
-  const { data: posts, isLoading, error, refetch } = useFeed({ mode, search, authorId, category });
+export default function Feed({ mode = "latest", search = "", authorId = null, category = null, communityId = null, showHeader = true, showNotice = true, title }) {
+  const { data: posts, isLoading, error, refetch } = useFeed({ mode, search, authorId, category, communityId });
   const { status } = useBackendStatus();
   return <>
     {showHeader && <header className="reference-page-header feed-heading">

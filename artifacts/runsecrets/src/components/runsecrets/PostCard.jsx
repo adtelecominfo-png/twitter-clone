@@ -82,7 +82,8 @@ export default function PostCard({ post, detail = false }) {
              {ownPost ? <button onClick={() => { setConfirmDelete(true); setShowMenu(false); }} className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs text-[#ff9caa] hover:bg-white/[.06]"><FiTrash2/>Delete post</button> : <button onClick={() => { setShowReport(true); setShowMenu(false); }} className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs text-[#f0b9d7] hover:bg-white/[.06]"><FiFlag/>Report post</button>}
           </div>}
         </div>
-         {(post.category && post.category !== "post" || post.content_warning) && <div className="mt-2 flex flex-wrap gap-2">
+          {post.community?.slug && <div className="mt-2"><Link to={`/communities/${post.community.slug}`} className="inline-flex min-h-8 items-center rounded-full bg-[#b69aff]/10 px-2.5 py-1 text-[10px] font-bold text-[#cfbaff] hover:bg-[#b69aff]/15">{post.community.name}</Link></div>}
+          {(post.category && post.category !== "post" || post.content_warning) && <div className="mt-2 flex flex-wrap gap-2">
            {post.category && post.category !== "post" && <span className="rounded-full bg-[#b69aff]/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[.1em] text-[#c7b2f0]">{post.category}</span>}
            {post.content_warning && <span className="rounded-full bg-[#f09dd3]/10 px-2.5 py-1 text-[10px] font-bold text-[#efafd7]">content note</span>}
          </div>}

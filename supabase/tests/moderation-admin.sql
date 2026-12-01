@@ -80,6 +80,37 @@ begin
   end if;
 end $$;
 
+set request.jwt.claim.sub = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+select public.create_story('text','Story report queue test content.',null,null,null,'everyone') as test_story_id \gset
+set app.test_story_id = :'test_story_id';
+set request.jwt.claim.sub = '88888888-8888-4888-8888-888888888888';
+select public.create_story_report(current_setting('app.test_story_id')::uuid,'Test story report for staff review.') as story_report_id \gset
+set app.test_story_report_id = :'story_report_id';
+set request.jwt.claim.sub = '77777777-7777-4777-8777-777777777777';
+set request.jwt.claims = '{"aal":"aal2","role":"authenticated"}';
+do $$
+begin
+  if not exists(select 1 from public.admin_report_queue() q
+      where q.report_id=current_setting('app.test_story_report_id')::uuid
+        and q.target_type='story' and q.story_id=current_setting('app.test_story_id')::uuid
+        and q.story_body='Story report queue test content.') then
+    raise exception 'The staff queue did not return the reported story';
+  end if;
+end $$;
+select public.admin_set_content_visibility(
+  'story',current_setting('app.test_story_id')::uuid,false,'Test-only story moderation.'
+);
+do $$
+begin
+  if exists(select 1 from public.list_story_feed() where story_id=current_setting('app.test_story_id')::uuid) then
+    raise exception 'A story hidden by staff remained in the student feed';
+  end if;
+  if (select story_moderation_status from public.admin_report_queue()
+      where report_id=current_setting('app.test_story_report_id')::uuid) <> 'hidden' then
+    raise exception 'The story moderation status did not reach the report queue';
+  end if;
+end $$;
+
 set request.jwt.claim.sub = '88888888-8888-4888-8888-888888888888';
 set request.jwt.claims = '{"aal":"aal2","role":"authenticated"}';
 do $$

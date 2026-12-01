@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { FiHome, FiCompass, FiTrendingUp, FiZap, FiUsers, FiBookmark, FiBell, FiUser, FiSettings, FiShield, FiPlus, FiRefreshCw, FiMoreHorizontal, FiMessageCircle } from "react-icons/fi";
-import { useSession } from "../../hooks/runsecrets";
+import { useCommunityBySlug, useSession } from "../../hooks/runsecrets";
 import Brand from "./Brand";
 import Avatar from "./Avatar";
 import ComposeDialog from "./ComposeDialog";
@@ -91,6 +91,8 @@ export default function Shell({ children }) {
   const location = useLocation();
   const [composeOpen, setComposeOpen] = useState(false);
   const [quotePost, setQuotePost] = useState(null);
+  const communitySlug = location.pathname.match(/^\/communities\/([^/]+)\/?$/)?.[1];
+  const activeCommunity = useCommunityBySlug(communitySlug);
   const nextPath = `${location.pathname}${location.search}${location.hash}`;
   useEffect(() => {
     const quotedPost = location.state?.composeQuote;
@@ -166,6 +168,6 @@ export default function Shell({ children }) {
       setQuotePost(null);
       setComposeOpen(true);
     }}><FiPlus aria-hidden="true" size={25}/></button>
-    {profile && <ComposeDialog open={composeOpen} quotePost={quotePost} onClose={closeComposer}/>}
+    {profile && <ComposeDialog open={composeOpen} quotePost={quotePost} communityId={activeCommunity.data?.id || null} communityName={activeCommunity.data?.name || null} onClose={closeComposer}/>}
   </div>;
 }

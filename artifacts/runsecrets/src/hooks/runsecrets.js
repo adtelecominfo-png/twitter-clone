@@ -10,8 +10,8 @@ import { getActivityScore } from "../lib/post-metrics";
 export { isSupabaseConfigured };
 const SessionContext = createContext(null);
 const publicProfile = "id,username,display_name,avatar_seed,bio,school,created_at";
-const postFields = `id,author_id,body,category,content_warning,media_url,media_path,is_quote,quote_post_id,created_at,author:profiles!posts_author_id_fkey(${publicProfile}),likes(user_id),bookmarks(user_id),reposts(user_id),comments(count)`;
-const accountPreferenceFields = "private_account,show_sensitive_content,notify_likes,notify_comments,notify_follows,notify_reposts,notify_messages,message_permission,reduce_motion";
+const postFields = `id,author_id,body,category,content_warning,media_url,media_path,community_id,is_quote,quote_post_id,created_at,author:profiles!posts_author_id_fkey(${publicProfile}),community:communities!posts_community_id_fkey(name,slug),likes(user_id),bookmarks(user_id),reposts(user_id),comments(count)`;
+const accountPreferenceFields = "private_account,show_sensitive_content,notify_likes,notify_comments,notify_follows,notify_reposts,notify_messages,message_permission,story_visibility,notify_stories,reduce_motion";
 export const defaultAccountPreferences = Object.freeze({
   private_account: false,
   show_sensitive_content: false,
@@ -21,6 +21,8 @@ export const defaultAccountPreferences = Object.freeze({
   notify_reposts: true,
   notify_messages: true,
   message_permission: "everyone",
+  story_visibility: "everyone",
+  notify_stories: true,
   reduce_motion: false,
 });
 
@@ -269,17 +271,18 @@ function requireUser(user) {
   return user.id;
 }
 
-export function useFeed({ mode = "latest", search = "", authorId = null, category = null } = {}) {
+export function useFeed({ mode = "latest", search = "", authorId = null, category = null, communityId = null } = {}) {
   const { user } = useSession();
   const backend = useBackendStatus();
   const query = useQuery({
-    queryKey: ["feed", user?.id, mode, search, authorId, category],
+    queryKey: ["feed", user?.id, mode, search, authorId, category, communityId],
     enabled: backend.status === "ready",
     queryFn: async () => {
       const db = requireSupabase();
       let query = db.from("posts").select(postFields);
       if (authorId) query = query.eq("author_id", authorId);
       if (category) query = query.eq("category", category);
+      if (communityId) query = query.eq("community_id", communityId);
       if (search.trim()) query = query.ilike("body", `%${search.trim().replace(/[%_\\]/g, "\\$&")}%`);
       if (mode === "following") {
         if (!user) return [];
@@ -308,7 +311,7 @@ export function useCreatePost() {
   const { user } = useSession();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async ({ body, category = "post", content_warning = "", file, pollOptions = [], pollDurationHours = 24, quotedPostId = null }) => {
+    mutationFn: async ({ body, category = "post", content_warning = "", file, pollOptions = [], pollDurationHours = 24, quotedPostId = null, communityId = null }) => {
       const userId = requireUser(user);
       if (!body?.trim() && !file) throw new Error("Write something or attach an image.");
       if (body?.length > 2000) throw new Error("Keep your post within 2,000 characters.");
@@ -333,7 +336,8 @@ export function useCreatePost() {
         if (new Set(labels.map((label) => label.toLocaleLowerCase())).size !== labels.length) {
           throw new Error("Poll choices must be different.");
         }
-        const id = unwrap(await db.rpc("create_poll_post", {
+        const id = unwrap(await db.rpc(communityId ? "create_community_poll_post" : "create_poll_post", {
+          ...(communityId ? { target_community_id: communityId } : {}),
           post_body: body.trim(),
           option_labels: labels,
           duration_hours: Number(pollDurationHours),
@@ -361,7 +365,7 @@ export function useCreatePost() {
       }
       const result = await db.from("posts").insert({
         author_id: userId, body: body?.trim() || "", category,
-        content_warning: content_warning?.trim() || null, media_url, media_path,
+        content_warning: content_warning?.trim() || null, media_url, media_path, community_id: communityId,
       }).select("id").single();
       if (result.error) {
         if (uploadedPath) {
@@ -658,7 +662,9 @@ export function useUpdateAccountPreferences() {
       const allowed = Object.keys(defaultAccountPreferences);
       const entries = Object.entries(patch || {});
       if (!entries.length || entries.some(([key, value]) => !allowed.includes(key)
-        || (key === "message_permission" ? !["everyone", "following", "none"].includes(value) : typeof value !== "boolean"))) {
+        || (key === "message_permission" ? !["everyone", "following", "none"].includes(value)
+          : key === "story_visibility" ? !["everyone", "followers"].includes(value)
+            : typeof value !== "boolean"))) {
         throw new Error("That preference could not be saved.");
       }
       const db = requireSupabase();
@@ -722,7 +728,7 @@ export function useNotifications() {
     queryKey: ["notifications", user?.id],
     enabled: isSupabaseConfigured && Boolean(user),
     queryFn: async () => unwrap(await requireSupabase().from("notifications")
-      .select(`id,kind,created_at,read,post_id,private_message_request_id,private_conversation_id,actor:profiles!notifications_actor_id_fkey(${publicProfile})`)
+      .select(`id,kind,created_at,read,post_id,private_message_request_id,private_conversation_id,story_id,actor:profiles!notifications_actor_id_fkey(${publicProfile})`)
       .eq("recipient_id", user.id).order("created_at", { ascending: false }).limit(100)),
     placeholderData: [], retry: false, meta: { private: true },
   });
@@ -747,13 +753,71 @@ export function useCommunities() {
     enabled: isSupabaseConfigured,
     queryFn: async () => {
       const db = requireSupabase();
-      const communities = unwrap(await db.from("communities").select("id,name,slug,description,community_members(user_id)").order("name"));
+      const communities = unwrap(await db.from("communities").select("id,name,slug,description,rules,created_by,community_members(user_id,role)").order("name"));
       return communities.map(({ community_members, ...community }) => ({
         ...community, member_count: community_members.length,
         is_member: community_members.some((member) => member.user_id === user?.id),
       }));
     },
     placeholderData: [], retry: false,
+  });
+}
+
+export function useCommunityBySlug(slug) {
+  const { user } = useSession();
+  return useQuery({
+    queryKey: ["community", user?.id, slug],
+    enabled: isSupabaseConfigured && Boolean(slug),
+    queryFn: async () => {
+      const community = unwrap(await requireSupabase().from("communities")
+        .select("id,name,slug,description,rules,created_by,community_members(user_id,role)")
+        .eq("slug", slug).maybeSingle());
+      if (!community) return null;
+      const { community_members: members, ...details } = community;
+      const member = members.some((item) => item.user_id === user?.id);
+      return {
+        ...details,
+        member_count: members.length,
+        is_member: member,
+        is_moderator: members.some((item) => item.user_id === user?.id && item.role === "moderator"),
+      };
+    },
+    retry: false,
+  });
+}
+
+export function useCreateCommunity() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ name, slug, description, rules }) => unwrap(await requireSupabase()
+      .rpc("create_community", {
+        community_name: name.trim(),
+        community_slug: slug.trim(),
+        community_description: description.trim(),
+        community_rules: rules.trim(),
+      })),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["communities"] });
+      client.invalidateQueries({ queryKey: ["community"] });
+    },
+  });
+}
+
+export function useUpdateCommunity() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, name, description, rules }) => unwrap(await requireSupabase()
+      .rpc("update_community_details", {
+        target_community_id: id,
+        community_name: name.trim(),
+        community_description: description.trim(),
+        community_rules: rules.trim(),
+      })),
+    onSuccess: (_result, input) => {
+      client.invalidateQueries({ queryKey: ["community"] });
+      client.invalidateQueries({ queryKey: ["communities"] });
+      client.invalidateQueries({ queryKey: ["feed"] });
+    },
   });
 }
 
@@ -768,7 +832,10 @@ export function useCommunityMembership() {
         ? db.from("community_members").insert({ community_id: communityId, user_id: id })
         : db.from("community_members").delete().eq("community_id", communityId).eq("user_id", id)));
     },
-    onSuccess: () => client.invalidateQueries({ queryKey: ["communities"] }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["communities"] });
+      client.invalidateQueries({ queryKey: ["community"] });
+    },
   });
 }
 
@@ -894,5 +961,151 @@ export function useDeletePrivateMessage() {
       client.invalidateQueries({ queryKey: ["private-messages"] });
       client.invalidateQueries({ queryKey: ["private-conversations"] });
     },
+  });
+}
+
+export function useStories() {
+  const { user } = useSession();
+  return useQuery({
+    queryKey: ["stories", user?.id],
+    enabled: isSupabaseConfigured && Boolean(user),
+    queryFn: async () => {
+      const db = requireSupabase();
+      const expiredPaths = unwrap(await db.rpc("cleanup_my_expired_stories"));
+      const paths = (expiredPaths || []).filter(Boolean);
+      if (paths.length) {
+        unwrap(await db.storage.from("story-media").remove(paths));
+      }
+      const stories = unwrap(await db.rpc("list_story_feed"));
+      return Promise.all(stories.map(async (story) => {
+        if (!story.media_path) return story;
+        const { data, error } = await db.storage.from("story-media").createSignedUrl(story.media_path, 60);
+        if (error) throw new Error("A story video or image could not be opened.");
+        return { ...story, media_url: data.signedUrl };
+      }));
+    },
+    placeholderData: [],
+    retry: false,
+    staleTime: 10_000,
+    refetchInterval: 30_000,
+    meta: { private: true },
+  });
+}
+
+export function useCreateStory() {
+  const { user } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ storyKind, body = "", caption = "", contentWarning = "", audience = null, file = null }) => {
+      const userId = requireUser(user);
+      const db = requireSupabase();
+      let mediaPath = null;
+      if (storyKind === "text") {
+        if (file) throw new Error("Text stories don’t use a media file.");
+        if (!body.trim() || body.length > 600) throw new Error("Text stories need 1–600 characters.");
+      } else if (storyKind === "image" || storyKind === "video") {
+        const allowed = storyKind === "image"
+          ? { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" }
+          : { "video/mp4": "mp4", "video/webm": "webm" };
+        if (!file || !allowed[file.type]) throw new Error(storyKind === "image"
+          ? "Choose a JPG, PNG, WebP, or GIF image."
+          : "Choose an MP4 or WebM video.");
+        if (file.size > (storyKind === "image" ? 5 : 50) * 1024 * 1024) {
+          throw new Error(storyKind === "image" ? "Images must be smaller than 5 MB." : "Videos must be smaller than 50 MB.");
+        }
+        mediaPath = `${userId}/${crypto.randomUUID()}.${allowed[file.type]}`;
+        unwrap(await db.storage.from("story-media").upload(mediaPath, file, { contentType: file.type, upsert: false }));
+      } else {
+        throw new Error("Choose text, image, or video for your story.");
+      }
+      try {
+        return unwrap(await db.rpc("create_story", {
+          story_kind: storyKind,
+          story_body: body.trim() || null,
+          story_caption: caption.trim() || null,
+          story_media_path: mediaPath,
+          story_content_warning: contentWarning.trim() || null,
+          story_audience: audience || null,
+        }));
+      } catch (error) {
+        if (mediaPath) await db.storage.from("story-media").remove([mediaPath]);
+        throw error;
+      }
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: ["stories"] }),
+  });
+}
+
+export function useRecordStoryView() {
+  return useMutation({
+    mutationFn: async (storyId) => unwrap(await requireSupabase().rpc("record_story_view", { target_story_id: storyId })),
+  });
+}
+
+export function useToggleStoryReaction() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ storyId, reaction }) => unwrap(await requireSupabase()
+      .rpc("toggle_story_reaction", { target_story_id: storyId, reaction_value: reaction })),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["stories"] });
+      client.invalidateQueries({ queryKey: ["notifications"] });
+    },
+  });
+}
+
+export function useStoryReplies(storyId) {
+  const { user } = useSession();
+  return useQuery({
+    queryKey: ["story-replies", user?.id, storyId],
+    enabled: isSupabaseConfigured && Boolean(user && storyId),
+    queryFn: async () => unwrap(await requireSupabase().from("story_replies")
+      .select(`id,story_id,sender_id,body,created_at,sender:profiles!story_replies_sender_id_fkey(${publicProfile})`)
+      .eq("story_id", storyId).order("created_at", { ascending: true }).limit(100)),
+    placeholderData: [],
+    retry: false,
+    refetchInterval: 15_000,
+    meta: { private: true },
+  });
+}
+
+export function useSendStoryReply() {
+  const { user } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ storyId, body }) => {
+      requireUser(user);
+      return unwrap(await requireSupabase().rpc("send_story_reply", { target_story_id: storyId, reply_body: body.trim() }));
+    },
+    onSuccess: (_data, variables) => {
+      client.invalidateQueries({ queryKey: ["story-replies", user?.id, variables.storyId] });
+      client.invalidateQueries({ queryKey: ["stories"] });
+      client.invalidateQueries({ queryKey: ["notifications"] });
+    },
+  });
+}
+
+export function useDeleteStory() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (storyId) => {
+      const db = requireSupabase();
+      const mediaPath = unwrap(await db.rpc("delete_story", { target_story_id: storyId }));
+      if (mediaPath) {
+        const { error } = await db.storage.from("story-media").remove([mediaPath]);
+        if (error) throw new Error("Story deleted, but its media file could not be removed.");
+      }
+      return storyId;
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: ["stories"] }),
+  });
+}
+
+export function useReportStory() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ storyId, reason }) => unwrap(await requireSupabase()
+      .rpc("create_story_report", { target_story_id: storyId, report_reason: reason.trim() })),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["reports"] }),
   });
 }

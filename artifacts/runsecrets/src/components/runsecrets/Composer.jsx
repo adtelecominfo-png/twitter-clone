@@ -5,7 +5,7 @@ import { useCreatePost, useSession } from "../../hooks/runsecrets";
 import Avatar from "./Avatar";
 import QuoteCard from "./QuoteCard";
 
-export default function Composer({ initialCategory = "post", quotePost = null, onPublished, onSendingChange, onClose }) {
+export default function Composer({ open = false, initialCategory = "post", quotePost = null, communityId = null, communityName = null, onPublished, onSendingChange, onClose }) {
   const { profile } = useSession();
   const createPost = useCreatePost();
   const inputRef = useRef(null);
@@ -35,6 +35,13 @@ export default function Composer({ initialCategory = "post", quotePost = null, o
     onSendingChange?.(createPost.isPending);
   }, [createPost.isPending, onSendingChange]);
 
+  useEffect(() => {
+    if (open) {
+      setMessage("");
+      createPost.reset();
+    }
+  }, [open]);
+
   if (!profile) return <div className="mx-4 my-4 rounded-[22px] bg-[#201b29] p-5 sm:mx-6"><div className="flex items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-[14px] bg-[#b69aff]/15 text-lg text-[#d1bdff]">?</span><div className="flex-1"><p className="font-display text-base font-extrabold tracking-tight">Got something on your mind?</p><p className="mt-1 text-sm text-[#9992a8]">Get your anonymous handle and drop it here.</p><Link to="/signup" className="pill-button mt-4 inline-flex rounded-full bg-[#c7f36b] px-4 py-2.5 text-xs font-extrabold text-[#1b2011]">Make your corner</Link></div></div></div>;
 
   const submit = async (event) => {
@@ -48,7 +55,7 @@ export default function Composer({ initialCategory = "post", quotePost = null, o
     try {
       await createPost.mutateAsync({
         body: body.trim(), category, content_warning: warning ? "Sensitive content" : "", file,
-        pollOptions: trimmedPollOptions, pollDurationHours,
+        pollOptions: trimmedPollOptions, pollDurationHours, communityId,
         ...(quotePost ? { quotedPostId: quotePost.id } : {}),
       });
       setBody(""); setFile(null); setWarning(false); setCategory(initialCategory);
@@ -69,9 +76,10 @@ export default function Composer({ initialCategory = "post", quotePost = null, o
   return <form onSubmit={submit} className="run-composer mx-4 my-4 rounded-[22px] border border-white/[.07] bg-[#1b1723] p-4 sm:mx-6 sm:p-5">
     <header className="composer-dialog-topbar">
       <button type="button" className="compose-dialog-close" aria-label="Close" onClick={onClose} disabled={createPost.isPending}><FiX size={19}/></button>
-      <h2 id="compose-dialog-title" className="font-display">{quotePost ? "Quote this post" : "Create a post"}</h2>
+      <h2 id="compose-dialog-title" className="font-display">{quotePost ? "Quote this post" : communityName ? `Post in ${communityName}` : "Create a post"}</h2>
       <button type="submit" aria-label={quotePost ? "Publish quote post" : "Publish post"} disabled={(!body.trim() && !file) || (category === "poll" && !canPublish) || createPost.isPending} className="composer-publish">{createPost.isPending ? "Publishing…" : quotePost ? "Quote" : "Post"}</button>
     </header>
+    {!quotePost && communityName && <p className="mb-3 rounded-xl bg-[#b69aff]/10 px-3 py-2 text-xs text-[#d4c2ff]">This post will appear in {communityName} and in the main feed.</p>}
     <div className="compose-writing-area flex gap-3"><Avatar profile={profile} size="md"/><textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={2000} rows={3} className="field min-h-[96px] resize-y border-0 bg-transparent px-0 py-1 text-[15px] leading-6 shadow-none focus:border-transparent focus:ring-0 focus:shadow-none" placeholder={quotePost ? "Add your take..." : "Okay, so here's the thing..."} aria-label={quotePost ? "Add your thoughts to this quote" : "Write your post"} /></div>
     {quotePost && <QuoteCard quotedPostId={quotePost.id} quotedPost={quotePost} preview/>}
     {preview && <img src={preview} alt="Image preview before publishing" className="mt-3 max-h-72 w-full rounded-2xl object-contain"/>}

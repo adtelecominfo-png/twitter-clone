@@ -165,7 +165,7 @@ function Dashboard() {
               <span className="report-icon"><CircleAlert size={17} /></span>
               <span className="report-preview-copy">
                 <strong>{report.reason}</strong>
-                <small>{report.post_author_username ? `Post by @${report.post_author_username}` : 'Reported post'} · {timeAgo(report.reported_at)}</small>
+                <small>{report.target_type === 'story' ? `Story by @${report.story_author_username ?? 'unknown'}` : report.post_author_username ? `Post by @${report.post_author_username}` : 'Reported post'} · {timeAgo(report.reported_at)}</small>
               </span>
               <ChevronRight size={16} className="subtle-icon" />
             </Link>
@@ -237,9 +237,10 @@ function Reports({ role }: { role: AdminRole }) {
     loadReportNotes(selected.report_id)
       .then((items) => { if (active) setNotes(items); })
       .catch((reason) => { if (active) setError(errorMessage(reason)); });
-    if (selected.post_media_path) {
-      supabase.storage.from('protected-post-media')
-        .createSignedUrl(selected.post_media_path, 300)
+    const privatePath = selected.story_id ? selected.story_media_path : selected.post_media_path;
+    if (privatePath) {
+      supabase.storage.from(selected.story_id ? 'story-media' : 'protected-post-media')
+        .createSignedUrl(privatePath, 300)
         .then(({ data, error: storageError }) => {
           if (!active) return;
           if (storageError) setError(`Could not load protected report media: ${storageError.message}`);
@@ -257,12 +258,12 @@ function Reports({ role }: { role: AdminRole }) {
     setError('');
     setNotice('');
     try {
-      if (hide && selected.post_id) {
-        await setContentVisibility('post', selected.post_id, false, decisionReason.trim());
+      if (hide && (selected.post_id || selected.story_id)) {
+        await setContentVisibility(selected.story_id ? 'story' : 'post', selected.story_id || selected.post_id!, false, decisionReason.trim());
       }
       await resolveReport(selected.report_id, status, decisionReason.trim());
       setDecisionReason('');
-      setNotice(hide ? 'Post hidden and report resolved.' : status === 'dismissed' ? 'Report dismissed.' : 'Report marked resolved.');
+      setNotice(hide ? `${selected.story_id ? 'Story' : 'Post'} hidden and report resolved.` : status === 'dismissed' ? 'Report dismissed.' : 'Report marked resolved.');
       await refresh();
     } catch (reason) {
       setError(errorMessage(reason));
@@ -272,13 +273,13 @@ function Reports({ role }: { role: AdminRole }) {
   }
 
   async function restorePost() {
-    if (!selected?.post_id || decisionReason.trim().length < 5) return;
+    if ((!selected?.post_id && !selected?.story_id) || decisionReason.trim().length < 5) return;
     setBusy(true);
     setError('');
     try {
-      await setContentVisibility('post', selected.post_id, true, decisionReason.trim());
+      await setContentVisibility(selected.story_id ? 'story' : 'post', selected.story_id || selected.post_id!, true, decisionReason.trim());
       setDecisionReason('');
-      setNotice('Post restored to the student feed.');
+      setNotice(`${selected.story_id ? 'Story' : 'Post'} restored.`);
       await refresh();
     } catch (reason) {
       setError(errorMessage(reason));
@@ -350,7 +351,7 @@ function Reports({ role }: { role: AdminRole }) {
               <span className={`case-status ${report.status}`}><span />{report.status}</span>
               <strong>{report.reason}</strong>
               <small>@{report.reporter_username ?? 'anonymous'} · {timeAgo(report.reported_at)}</small>
-              <span className="case-target">{report.post_author_username ? `Post by @${report.post_author_username}` : 'Reported post'}</span>
+          <span className="case-target">{report.target_type === 'story' ? `Story by @${report.story_author_username ?? 'unknown'}` : report.post_author_username ? `Post by @${report.post_author_username}` : 'Reported post'}</span>
             </button>
           ))}
         </section>
@@ -360,19 +361,20 @@ function Reports({ role }: { role: AdminRole }) {
           ) : selected ? (
             <>
               <div className="detail-head">
-                <div><p className="eyebrow">CASE DETAILS</p><h2>Reported post</h2></div>
+                 <div><p className="eyebrow">CASE DETAILS</p><h2>Reported {selected.target_type === 'story' ? 'story' : 'post'}</h2></div>
                 <span className={`case-status ${selected.status}`}><span />{selected.status}</span>
               </div>
               <div className="report-meta">
                 <div><small>Reported by</small><strong>@{selected.reporter_username ?? 'anonymous'}</strong></div>
-                <div><small>Post author</small><strong>@{selected.post_author_username ?? 'unknown'}</strong></div>
+                <div><small>{selected.target_type === 'story' ? 'Story author' : 'Post author'}</small><strong>@{selected.story_id ? selected.story_author_username ?? 'unknown' : selected.post_author_username ?? 'unknown'}</strong></div>
                 <div><small>Received</small><strong>{new Date(selected.reported_at).toLocaleString()}</strong></div>
               </div>
               <div className="reason-box"><span>REPORT REASON</span><p>{selected.reason}</p></div>
               <div className="reported-content">
-                <div className="content-head"><span>REPORTED CONTENT</span>{selected.post_moderation_status && <span className={`visibility-pill ${selected.post_moderation_status}`}>{selected.post_moderation_status}</span>}</div>
-                {selected.post_body ? <p>{selected.post_body}</p> : <p className="muted-copy">This post is unavailable or was removed.</p>}
-                {mediaPreview && <img className="report-media" src={mediaPreview} alt="Media attached to the reported post" />}
+                <div className="content-head"><span>REPORTED CONTENT</span>{(selected.story_id ? selected.story_moderation_status : selected.post_moderation_status) && <span className={`visibility-pill ${selected.story_id ? selected.story_moderation_status : selected.post_moderation_status}`}>{selected.story_id ? selected.story_moderation_status : selected.post_moderation_status}</span>}</div>
+                {(selected.story_id ? selected.story_body || selected.story_caption : selected.post_body) ? <p>{selected.story_id ? selected.story_body || selected.story_caption : selected.post_body}</p> : <p className="muted-copy">This content is unavailable or was removed.</p>}
+                {selected.story_id && selected.story_body && selected.story_caption && <p>{selected.story_caption}</p>}
+                {mediaPreview && selected.story_kind === 'video' ? <video className="report-media" src={mediaPreview} controls playsInline aria-label="Video attached to the reported story" /> : mediaPreview && <img className="report-media" src={mediaPreview} alt={`Media attached to the reported ${selected.story_id ? 'story' : 'post'}`} />}
               </div>
               {role === 'admin' && selected.status === 'pending' && moderators.length > 0 && (
                 <label className="field-label assignment-field">
@@ -432,18 +434,18 @@ function Reports({ role }: { role: AdminRole }) {
                     <button className="button button-primary" disabled={busy || decisionReason.trim().length < 5} onClick={() => void decide('resolved')}>
                       <Check size={15} /> Resolve
                     </button>
-                    {role === 'admin' && selected.post_id && (
+                    {role === 'admin' && (selected.post_id || selected.story_id) && (
                       <button className="button button-danger" disabled={busy || decisionReason.trim().length < 5} onClick={() => void decide('resolved', true)}>
                         <Ban size={15} /> Hide & resolve
                       </button>
                     )}
                   </div>
                 </div>
-              ) : role === 'admin' && selected.post_id && selected.post_moderation_status === 'hidden' ? (
+              ) : role === 'admin' && (selected.post_id || selected.story_id) && (selected.story_id ? selected.story_moderation_status : selected.post_moderation_status) === 'hidden' ? (
                 <div className="decision-section">
                   <label className="field-label" htmlFor="decision-reason">Reason to restore <span>required</span></label>
-                  <textarea id="decision-reason" className="text-input" rows={2} maxLength={1000} value={decisionReason} onChange={(event) => setDecisionReason(event.target.value)} placeholder="Record why the post is being restored…" />
-                  <button className="button button-primary" disabled={busy || decisionReason.trim().length < 5} onClick={() => void restorePost()}><Check size={15} /> Restore post</button>
+                  <textarea id="decision-reason" className="text-input" rows={2} maxLength={1000} value={decisionReason} onChange={(event) => setDecisionReason(event.target.value)} placeholder={`Record why the ${selected.story_id ? 'story' : 'post'} is being restored…`} />
+                  <button className="button button-primary" disabled={busy || decisionReason.trim().length < 5} onClick={() => void restorePost()}><Check size={15} /> Restore {selected.story_id ? 'story' : 'post'}</button>
                 </div>
               ) : null}
             </>

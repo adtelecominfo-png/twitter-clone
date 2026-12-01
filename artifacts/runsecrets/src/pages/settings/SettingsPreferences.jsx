@@ -116,6 +116,19 @@ export function PrivacySettingsPage() {
       <PreferenceStatus query={query} mutation={mutation} error={error}/>
     </section>
     <section className="settings-panel">
+      <h2>Stories</h2>
+      <label className="preference-select-row">
+        <span className="preference-toggle-copy"><strong>Who can view my stories?</strong><small>Private accounts still limit stories to approved followers.</small></span>
+        <select aria-label="Who can view my stories" value={preferences.story_visibility || "everyone"}
+          disabled={query.isLoading || mutation.isPending}
+          onChange={(event) => change("story_visibility", event.target.value)}
+          className="max-w-full rounded-full border border-white/10 bg-[#211c29] px-3 py-2 text-xs font-bold text-[#e4dceb]">
+          <option value="everyone">Everyone on RUNSecrets</option><option value="followers">My followers</option>
+        </select>
+      </label>
+      <PreferenceStatus query={query} mutation={mutation} error={error}/>
+    </section>
+    <section className="settings-panel">
       <div className="settings-panel-heading"><div><h2>Follow requests</h2><p>Approve requests before someone can see protected posts.</p></div><span className="settings-count">{requests.data?.length || 0}</span></div>
       {requests.isLoading && <p className="settings-status">Checking for requests…</p>}
       {requests.error && <p role="alert" className="settings-error">Follow requests could not be loaded. Please retry.</p>}
@@ -195,6 +208,9 @@ export function NotificationSettingsPage() {
       <PreferenceToggle label="Private messages" description="When someone sends a message request or a new private message."
         checked={preferences.notify_messages} disabled={query.isLoading || mutation.isPending}
         onChange={(value) => change("notify_messages", value)}/>
+      <PreferenceToggle label="Story replies and reactions" description="When someone responds to one of your temporary stories."
+        checked={preferences.notify_stories} disabled={query.isLoading || mutation.isPending}
+        onChange={(value) => change("notify_stories", value)}/>
       <PreferenceStatus query={query} mutation={mutation} error={error}/>
     </section>
   </>;

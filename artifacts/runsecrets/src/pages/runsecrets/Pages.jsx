@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { FiArrowLeft, FiArrowUpRight, FiBell, FiLock, FiSearch, FiSettings, FiShield, FiUserX, FiUsers, FiVolumeX, FiZap, FiMessageCircle } from "react-icons/fi";
-import { useAuthActions, useCommunities, useCommunityMembership, useFeed, useFollow, useNotifications, usePeople, useProfile, useReadNotifications, useSession, useSetUserSafetyRelation, useUpdateProfile } from "../../hooks/runsecrets";
+import { FiArrowLeft, FiArrowUpRight, FiBell, FiLock, FiPlus, FiSearch, FiSettings, FiShield, FiUserX, FiUsers, FiVolumeX, FiZap, FiMessageCircle } from "react-icons/fi";
+import { useAuthActions, useCommunities, useCommunityBySlug, useCommunityMembership, useCreateCommunity, useFeed, useFollow, useNotifications, usePeople, useProfile, useReadNotifications, useSession, useSetUserSafetyRelation, useUpdateCommunity, useUpdateProfile } from "../../hooks/runsecrets";
 import useBackendStatus from "../../hooks/useBackendStatus";
 import Avatar from "../../components/runsecrets/Avatar";
 import Brand from "../../components/runsecrets/Brand";
@@ -110,15 +110,96 @@ function ProfileSkeleton() { return <div className="animate-pulse p-7"><div clas
 export function CommunitiesPage() {
   const { data: communities, isLoading, error, refetch } = useCommunities();
   const membership = useCommunityMembership();
+  const createCommunity = useCreateCommunity();
   const { profile } = useSession();
   const navigate = useNavigate();
   const [membershipError, setMembershipError] = useState("");
+  const [showCreate, setShowCreate] = useState(false);
+  const [draft, setDraft] = useState({ name: "", slug: "", description: "", rules: "" });
+  const [slugEdited, setSlugEdited] = useState(false);
+  const [createError, setCreateError] = useState("");
+  const updateDraft = (field, value) => setDraft((current) => ({
+    ...current,
+    [field]: value,
+    ...(field === "name" && !slugEdited ? { slug: value.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) } : {}),
+  }));
+  const create = async (event) => {
+    event.preventDefault();
+    if (!profile) { navigate(`/login?next=${encodeURIComponent("/communities")}`); return; }
+    setCreateError("");
+    try {
+      await createCommunity.mutateAsync(draft);
+      navigate(`/communities/${draft.slug}`);
+    } catch (err) { setCreateError(err.message || "Could not create this community."); }
+  };
   return <><header className={pageTop}><h1 className="font-display">Communities</h1></header>
+    <section className="px-5 py-5 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div><h2 className="font-display text-lg font-extrabold">Find your people</h2><p className="mt-1 text-xs text-[#91899c]">Public circles for shared campus interests.</p></div>
+        <button type="button" onClick={() => { if (!profile) { navigate(`/login?next=${encodeURIComponent("/communities")}`); return; } setShowCreate((value) => !value); }}
+          className="pill-button inline-flex min-h-11 items-center gap-2 rounded-full bg-[#c7f36b] px-4 py-2 text-xs font-extrabold text-[#1b2011]"><FiPlus/>Start a circle</button>
+      </div>
+      {showCreate && <form onSubmit={create} className="mt-5 space-y-3 rounded-[22px] border border-white/[.08] bg-[#1b1723] p-4 sm:p-5">
+        <h3 className="font-display font-extrabold">Give it a name and some care</h3>
+        <label className="block text-xs font-semibold text-[#bcb3c7]">Circle name<input required minLength={1} maxLength={80} value={draft.name} onChange={(event) => updateDraft("name", event.target.value)} className={`${fieldClass} mt-1.5 w-full`} placeholder="Late-night study lounge"/></label>
+        <label className="block text-xs font-semibold text-[#bcb3c7]">Circle link<input required pattern="[a-z0-9-]{1,80}" maxLength={80} value={draft.slug} onChange={(event) => { setSlugEdited(true); updateDraft("slug", event.target.value); }} className={`${fieldClass} mt-1.5 w-full`} placeholder="late-night-study"/></label>
+        <label className="block text-xs font-semibold text-[#bcb3c7]">What’s this circle about?<textarea maxLength={400} rows={2} value={draft.description} onChange={(event) => updateDraft("description", event.target.value)} className={`${fieldClass} mt-1.5 w-full`} placeholder="A place to share notes, questions, and late-night wins."/></label>
+        <label className="block text-xs font-semibold text-[#bcb3c7]">House rules<textarea maxLength={1000} rows={3} value={draft.rules} onChange={(event) => updateDraft("rules", event.target.value)} className={`${fieldClass} mt-1.5 w-full`} placeholder="Be kind. Keep personal details private."/></label>
+        {createError && <p role="alert" className="text-xs text-[#ff9caa]">{createError}</p>}
+        <div className="flex flex-wrap justify-end gap-2"><button type="button" onClick={() => setShowCreate(false)} className="pill-button min-h-11 rounded-full border border-white/10 px-4 text-xs font-bold text-[#c9c1d1]">Cancel</button><button type="submit" disabled={createCommunity.isPending || !draft.slug} className="pill-button min-h-11 rounded-full bg-[#c7f36b] px-4 text-xs font-extrabold text-[#1b2011] disabled:opacity-50">{createCommunity.isPending ? "Starting…" : "Create circle"}</button></div>
+      </form>}
+    </section>
     {isLoading && <div className="animate-pulse space-y-4 p-6">{[0,1,2].map((n) => <div key={n} className="h-28 rounded-[20px] bg-white/[.05]"/>)}</div>}
     {error && <div className="p-7 text-sm text-[#ff9caa]">Circles didn’t load. <button onClick={() => refetch()} className="font-bold underline">Try again</button></div>}
     {!isLoading && !error && !communities?.length && <div className="px-7 py-16 text-center"><FiUsers className="mx-auto text-3xl text-[#b69aff]"/><h2 className="font-display mt-4 text-xl font-extrabold">No circles yet.</h2><p className="mt-2 text-sm text-[#91899c]">The best ones start with a shared “wait, you too?”</p></div>}
     {membershipError && <p role="alert" className="px-6 pt-4 text-xs text-[#ff9caa]">{membershipError}</p>}
-    {(communities || []).map((item, i) => <article key={item.id} className="border-b border-white/[.06] px-5 py-5 sm:px-6"><div className="flex items-start gap-3"><span className={`grid h-12 w-12 shrink-0 place-items-center rounded-[17px] text-lg font-extrabold ${i % 2 ? "bg-[#f09dd3]/10 text-[#f0a9d5]" : "bg-[#b69aff]/10 text-[#c7b2f0]"}`}>{item.name?.slice(0,1)?.toUpperCase()}</span><div className="min-w-0 flex-1"><h2 className="font-display font-extrabold tracking-tight">{item.name}</h2><p className="mt-1 text-xs text-[#8f879a]">{item.member_count || 0} around this circle</p><p className="mt-3 text-sm leading-6 text-[#b9b1c2]">{item.description}</p><button disabled={membership.isPending} onClick={async () => { if (!profile) { navigate("/login"); return; } setMembershipError(""); try { await membership.mutateAsync({ communityId: item.id, join: !item.is_member }); } catch (err) { setMembershipError(err.message || "Could not update this circle."); } }} className={`pill-button mt-4 rounded-full px-4 py-2 text-xs font-extrabold ${item.is_member ? "border border-white/10 bg-white/[.04] text-[#c9c1d1]" : "bg-[#c7f36b] text-[#1b2011]"}`}>{membership.isPending ? "One sec…" : item.is_member ? "You’re in" : "Join the circle"}</button></div></div></article>)}
+    {(communities || []).map((item, i) => <article key={item.id} className="border-b border-white/[.06] px-5 py-5 sm:px-6"><div className="flex items-start gap-3"><span className={`grid h-12 w-12 shrink-0 place-items-center rounded-[17px] text-lg font-extrabold ${i % 2 ? "bg-[#f09dd3]/10 text-[#f0a9d5]" : "bg-[#b69aff]/10 text-[#c7b2f0]"}`}>{item.name?.slice(0,1)?.toUpperCase()}</span><div className="min-w-0 flex-1"><Link to={`/communities/${item.slug}`} className="font-display font-extrabold tracking-tight hover:text-[#d8c7ff]">{item.name}</Link><p className="mt-1 text-xs text-[#8f879a]">{item.member_count || 0} around this circle</p><p className="mt-3 text-sm leading-6 text-[#b9b1c2]">{item.description}</p><div className="mt-4 flex flex-wrap items-center gap-2"><Link to={`/communities/${item.slug}`} className="pill-button min-h-11 rounded-full border border-white/10 px-4 py-2 text-xs font-bold text-[#d4c2ff]">Open circle</Link><button disabled={membership.isPending} onClick={async () => { if (!profile) { navigate(`/login?next=${encodeURIComponent(`/communities/${item.slug}`)}`); return; } setMembershipError(""); try { await membership.mutateAsync({ communityId: item.id, join: !item.is_member }); } catch (err) { setMembershipError(err.message || "Could not update this circle."); } }} className={`pill-button min-h-11 rounded-full px-4 py-2 text-xs font-extrabold ${item.is_member ? "border border-white/10 bg-white/[.04] text-[#c9c1d1]" : "bg-[#c7f36b] text-[#1b2011]"}`}>{membership.isPending ? "One sec…" : item.is_member ? "You’re in" : "Join the circle"}</button></div></div></div></article>)}
+  </>;
+}
+
+export function CommunityPage() {
+  const { slug } = useParams();
+  const { data: community, isLoading, error, refetch } = useCommunityBySlug(slug);
+  const { profile } = useSession();
+  const navigate = useNavigate();
+  const membership = useCommunityMembership();
+  const updateCommunity = useUpdateCommunity();
+  const [membershipError, setMembershipError] = useState("");
+  const [editOpen, setEditOpen] = useState(false);
+  const [draft, setDraft] = useState(null);
+  useEffect(() => {
+    if (community) setDraft({ name: community.name, description: community.description || "", rules: community.rules || "" });
+  }, [community?.id, community?.name, community?.description, community?.rules]);
+  if (isLoading) return <div className="animate-pulse space-y-4 p-6"><div className="h-8 w-52 rounded bg-white/[.06]"/><div className="h-24 rounded-2xl bg-white/[.04]"/></div>;
+  if (error) return <div className="p-7 text-sm text-[#ff9caa]">This circle didn’t load. <button onClick={() => refetch()} className="font-bold underline">Try again</button></div>;
+  if (!community) return <div className="px-7 py-16 text-center"><h1 className="font-display text-xl font-extrabold">Circle not found.</h1><Link to="/communities" className="mt-4 inline-block text-sm font-bold text-[#c9adff]">Browse communities</Link></div>;
+  const toggleMembership = async () => {
+    if (!profile) { navigate(`/login?next=${encodeURIComponent(`/communities/${slug}`)}`); return; }
+    setMembershipError("");
+    try { await membership.mutateAsync({ communityId: community.id, join: !community.is_member }); }
+    catch (err) { setMembershipError(err.message || "Could not update your membership."); }
+  };
+  const saveDetails = async (event) => {
+    event.preventDefault();
+    try { await updateCommunity.mutateAsync({ id: community.id, ...draft }); setEditOpen(false); }
+    catch (err) { setMembershipError(err.message || "Could not update this circle."); }
+  };
+  return <>
+    <header className={pageTop}><Link to="/communities" className="mb-3 inline-flex min-h-11 items-center gap-2 whitespace-nowrap text-xs font-bold text-[#b9b1c2]"><FiArrowLeft/>All communities</Link><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><h1 className="font-display break-words">{community.name}</h1><p className="mt-1 break-all text-xs text-[#91899c]">/{community.slug} · {community.member_count} members</p></div><div className="flex flex-wrap gap-2"><button type="button" disabled={membership.isPending} onClick={toggleMembership} className={`pill-button min-h-11 rounded-full px-4 text-xs font-extrabold ${community.is_member ? "border border-white/10 bg-white/[.04] text-[#c9c1d1]" : "bg-[#c7f36b] text-[#1b2011]"}`}>{membership.isPending ? "Saving…" : community.is_member ? "Leave circle" : "Join circle"}</button>{community.is_moderator && <button type="button" onClick={() => setEditOpen((value) => !value)} className="pill-button min-h-11 rounded-full border border-white/10 px-4 text-xs font-bold text-[#d4c2ff]">{editOpen ? "Close editor" : "Edit details"}</button>}</div></div></header>
+    <section className="space-y-5 border-b border-white/[.07] px-5 py-5 sm:px-6">
+      <p className="whitespace-pre-wrap break-words text-sm leading-6 text-[#c9c1d1]">{community.description || "A public corner for students with this interest."}</p>
+      <div className="rounded-[18px] border border-[#c7f36b]/10 bg-[#c7f36b]/[.035] p-4"><h2 className="text-xs font-extrabold uppercase tracking-[.12em] text-[#c7f36b]">House rules</h2><p className="mt-2 whitespace-pre-wrap break-words text-xs leading-5 text-[#b9b1c2]">{community.rules || "No rules posted yet. Keep it kind and protect each other’s personal details."}</p></div>
+      {community.is_moderator && editOpen && draft && <form onSubmit={saveDetails} className="space-y-3 rounded-[20px] border border-white/[.08] bg-[#1b1723] p-4">
+        <h3 className="font-display font-extrabold">Update your circle</h3>
+        <label className="block text-xs font-semibold text-[#bcb3c7]">Name<input required maxLength={80} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} className={`${fieldClass} mt-1.5 w-full`}/></label>
+        <label className="block text-xs font-semibold text-[#bcb3c7]">Description<textarea maxLength={400} rows={2} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} className={`${fieldClass} mt-1.5 w-full`}/></label>
+        <label className="block text-xs font-semibold text-[#bcb3c7]">House rules<textarea maxLength={1000} rows={3} value={draft.rules} onChange={(event) => setDraft({ ...draft, rules: event.target.value })} className={`${fieldClass} mt-1.5 w-full`}/></label>
+        <button type="submit" disabled={updateCommunity.isPending} className="pill-button min-h-11 rounded-full bg-[#c7f36b] px-4 text-xs font-extrabold text-[#1b2011]">{updateCommunity.isPending ? "Saving…" : "Save community details"}</button>
+      </form>}
+      {membershipError && <p role="alert" className="text-xs text-[#ff9caa]">{membershipError}</p>}
+      <p className="text-xs text-[#8f879a]">{community.is_member ? "You’re in. Use the floating + button to post to this circle." : "Join this circle to post here. Public posts also appear in the main feed."}</p>
+    </section>
+    <Feed mode="latest" communityId={community.id} showHeader={false} showNotice={false}/>
   </>;
 }
 
@@ -139,6 +220,7 @@ function notificationTarget(item) {
   if (item.kind === "follow_request") return "/settings/privacy";
   if (item.kind === "message_request") return "/messages?tab=requests";
   if (item.kind === "message" && item.private_conversation_id) return `/messages/${item.private_conversation_id}`;
+  if ((item.kind === "story_reply" || item.kind === "story_reaction") && item.story_id) return `/?story=${item.story_id}`;
   if (item.post_id) return `/post/${item.post_id}`;
   return item.actor?.username ? `/profile/${item.actor.username}` : "/";
 }
@@ -147,6 +229,7 @@ function notificationText(kind) { return ({
   follow_request: "requested to follow your private corner.", follow_accepted: "approved your follow request.",
   repost: "passed your thought along.", message_request: "sent you a private message request.",
   message: "sent you a private message.",
+  story_reaction: "reacted to your story.", story_reply: "replied to your story.",
 })[kind] || "stopped by your corner."; }
 
 export function SettingsPage() {
@@ -234,7 +317,7 @@ export function AuthPage({ kind }) {
     catch (err) { setError(err.message || "Google sign-in could not be started."); setGooglePending(false); }
   };
   return <div className="auth-page min-h-[100dvh] px-4 py-7 sm:px-8 sm:py-10">
-    <div className="mx-auto max-w-[1080px]"><Brand/>
+    <div className="mx-auto w-full max-w-[1440px]"><Brand/>
       <ConnectionNotice/>
       <div className="auth-panel mt-8 grid overflow-hidden rounded-[30px] border border-white/[.06] lg:mt-12 lg:grid-cols-[1fr_.86fr]">
       <section className="relative hidden min-h-[610px] flex-col justify-between overflow-hidden p-12 lg:flex">

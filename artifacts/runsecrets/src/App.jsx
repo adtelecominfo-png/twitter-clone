@@ -8,6 +8,7 @@ import HomePage from "./pages/home/HomePage";
 import AuthCallback from "./pages/runsecrets/AuthCallback";
 import {
   AuthPage,
+  CommunityPage,
   CommunitiesPage,
   ExplorePage,
   FeedPage,
@@ -61,6 +62,7 @@ function App() {
     <Route path="/trending" element={<ShellRoute><FeedPage mode="trending" title="Campus buzz" subtitle="The conversations picking up around campus."/></ShellRoute>}/>
     <Route path="/confessions" element={<ShellRoute><FeedPage mode="latest" category="confession" title="Confession booth" subtitle="Unfiltered, with care."/></ShellRoute>}/>
     <Route path="/communities" element={<ShellRoute><CommunitiesPage/></ShellRoute>}/>
+    <Route path="/communities/:slug" element={<ShellRoute><CommunityPage/></ShellRoute>}/>
     <Route path="/messages" element={<ShellRoute privatePage><MessagesPage/></ShellRoute>}/>
     <Route path="/messages/:conversationId" element={<ShellRoute privatePage><MessagesPage/></ShellRoute>}/>
     <Route path="/bookmarks" element={<ShellRoute privatePage><FeedPage mode="bookmarks" title="Tucked away" subtitle="Thoughts you saved for later."/></ShellRoute>}/>

@@ -49,7 +49,7 @@ Check responsiveness visually on populated signed-in screens, not only empty gue
 
 **Why:** The user repeatedly asked for responsive layouts after clipped account handles and cramped controls passed the earlier overflow-only checks.
 
-**How to apply:** Inspect every affected route at narrow phone, tablet, and desktop widths. Include long generated handles/content, open menus, forms, replies, and short viewport or keyboard states before claiming the UI is responsive. Compact empty timelines and authentication callback pages are valid screens; do not judge readiness by a minimum amount of page text.
+**How to apply:** Inspect every affected route at narrow phone, tablet, and desktop widths. Large screens should use the available viewport rather than a narrow centered app; keep controls and content compact enough to fit phone screens. Include long generated handles/content, open menus, forms, replies, and short viewport or keyboard states before claiming the UI is responsive. Compact empty timelines and authentication callback pages are valid screens; do not judge readiness by a minimum amount of page text.
 
 Removing a comment must preserve other students' replies rather than deleting their contributions through the parent link.
 
