@@ -15,6 +15,12 @@ The user has removed phone-number registration/login and SMS from RUNSecrets' re
 
 **How to apply:** Do not build phone-number auth, verification, or SMS settings/delivery unless the user changes this scope. This does not change the requirement to test responsive layouts on phone-sized screens or to keep registered email/phone data private if any exists.
 
+Student verification is a manual review: a school email is evidence to inspect, never automatic proof. Only MFA-approved school reviewers can decide; they do not get general moderation, real sign-in identities, or private messages. Remove the submitted school email from the request record when a decision is saved; no student-ID documents are collected.
+
+**Why:** SMTP/domain verification is not configured, and collecting identity documents would add sensitive data without being necessary for this review flow.
+
+**How to apply:** Keep verification status pending until a reviewer independently confirms enrollment. Keep only the public verified-student boolean after approval and do not describe this manual flow as email-verified.
+
 Public anonymous handles should be short and readable, not an alias followed by the full account UUID.
 
 **Why:** The user rejected the long UUID-based tags as absurd.

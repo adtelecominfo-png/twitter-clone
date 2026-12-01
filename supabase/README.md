@@ -55,17 +55,18 @@ The comment-thread migration adds direct parent links and server-maintained repl
 - Email, password, and recovery information live only in Supabase Auth.
 - Public profiles contain a generated alias, username, avatar seed, bio, school label, and join date.
 - Identities are created by a database trigger, not accepted from a signup form.
-- Account creation does **not** prove student status or school membership. The school field is self-reported.
+- Account creation does **not** prove student status or school membership. The school field is self-reported; only an approved school-review request sets the public verified-student badge.
 - Open-account posts, comments, profiles, community membership, likes, and reposts are public. Protected-account content is visible only to approved followers. Posts are not encrypted private messages.
 - Bookmarks are readable only by their owner. Notifications are readable only by their recipient.
-- Reports are readable by their author and provisioned moderators. Normal users cannot grant themselves moderator status.
+- Reports are readable by their author and provisioned content moderators. School reviewers cannot open the content-report queue. Normal users cannot grant themselves staff status.
+- Verification requests store a school-issued email only while pending. MFA-protected admins and school reviewers see the pending request, not the student's sign-in email, legal identity, or private messages. The school email is erased on decision; no student-ID documents or automatic email confirmation are collected.
 - Open accounts use the public `post-media` bucket. Protected accounts use the separate `protected-post-media` bucket; Storage policies allow only the owner and approved followers to create signed image links. Turning an account private does not revoke previously shared public image URLs or copies.
 - Row Level Security and column-specific privileges enforce ownership independently of the interface.
 - The email-address check and hourly posting limits are basic safeguards, not a complete automated moderation service.
 
 ## Current implementation scope
 
-The student site implements email sign-in, signup with generated identities, email-confirmation flow, password recovery, public feed and profiles, posts with image uploads and content warnings, anonymous single-choice polls, likes, editable replies, simple and quote reposts, private bookmarks, following, search, in-app notifications, public and moderator-approved private communities, community-specific posts and polls, protected community images, text/image/video stories that expire after 24 hours, story reactions and private replies, private story-view counts, story reporting, profile settings, protected accounts with follow requests, block and mute controls, protected post images, private text-message requests and conversations, message privacy controls, notification preferences, and reduced-motion/accessibility preferences. The separate staff console adds MFA-gated report review, internal notes, assignments, temporary restrictions, post/reply/story visibility actions, staff roles, and audit history.
+The student site implements email sign-in, signup with generated identities, email-confirmation flow, password recovery, public feed and profiles, posts with image uploads and content warnings, anonymous single-choice polls, likes, editable replies, simple and quote reposts, private bookmarks, following, search, in-app notifications, public and moderator-approved private communities, community-specific posts and polls, protected community images, text/image/video stories that expire after 24 hours, story reactions and private replies, private story-view counts, story reporting, profile settings, protected accounts with follow requests, block and mute controls, protected post images, private text-message requests and conversations, message privacy controls, notification preferences, reduced-motion/accessibility preferences, and manual student-verification requests with public approval badges. The separate staff console adds MFA-gated report review, internal notes, assignments, temporary restrictions, post/reply/story visibility actions, content-moderator and school-reviewer roles, student-verification review, and audit history.
 
 The account privacy migration adds `account_preferences`, `follow_requests`, private profile/post policies, and protected media storage. Apply it in timestamp order after the existing short-handle migration.
 
@@ -92,6 +93,8 @@ The account privacy migration adds `account_preferences`, `follow_requests`, pri
 `202612010017_private_message_reporting.sql` adds participant-submitted message reports with a private evidence snapshot, MFA-gated review in the separate admin app, and admin-only hide/restore actions. Reported content is shown to staff through the case queue only; there is no general staff inbox or conversation browser.
 
 `202612010018_story_report_types.sql` marks new story reports with their explicit target type so the shared case queue classifies them consistently.
+
+`202612010019_student_verification_review.sql` adds a private manual-review queue, a public verified-student flag that only MFA-authorized reviewers can change, and a dedicated school-reviewer role. School reviewers cannot access general moderation reports, account search, or audit history. The submitted school email is deleted when a decision is recorded. This flow does not send verification email; reviewers must independently confirm enrollment before approving a request.
 
 ## Moderator and administrator access
 

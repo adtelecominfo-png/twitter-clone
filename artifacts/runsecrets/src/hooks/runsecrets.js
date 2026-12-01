@@ -9,7 +9,7 @@ import { getActivityScore } from "../lib/post-metrics";
 
 export { isSupabaseConfigured };
 const SessionContext = createContext(null);
-const publicProfile = "id,username,display_name,avatar_seed,bio,school,created_at";
+const publicProfile = "id,username,display_name,avatar_seed,bio,school,student_verified,created_at";
 const postFields = `id,author_id,body,category,content_warning,media_url,media_path,community_id,is_quote,quote_post_id,created_at,author:profiles!posts_author_id_fkey(${publicProfile}),community:communities!posts_community_id_fkey(name,slug,visibility),likes(user_id),bookmarks(user_id),reposts(user_id),comments(count)`;
 const accountPreferenceFields = "private_account,show_sensitive_content,notify_likes,notify_comments,notify_follows,notify_reposts,notify_messages,message_permission,story_visibility,notify_stories,reduce_motion";
 export const defaultAccountPreferences = Object.freeze({
@@ -636,6 +636,38 @@ export function useUpdateProfile() {
       client.invalidateQueries({ queryKey: ["own-profile"] });
       client.invalidateQueries({ queryKey: ["profile"] });
       client.invalidateQueries({ queryKey: ["feed"] });
+    },
+  });
+}
+
+export function useMySchoolVerificationStatus() {
+  const { user } = useSession();
+  return useQuery({
+    queryKey: ["school-verification-status", user?.id],
+    enabled: isSupabaseConfigured && Boolean(user),
+    queryFn: async () => {
+      const rows = unwrap(await requireSupabase().rpc("my_student_verification_status"));
+      return rows?.[0] || { status: "unverified", submitted_at: null, reviewed_at: null };
+    },
+    retry: false,
+    meta: { private: true },
+  });
+}
+
+export function useSubmitStudentVerification() {
+  const { user } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (schoolEmail) => {
+      requireUser(user);
+      const value = String(schoolEmail || "").trim();
+      if (!value || value.length > 254) throw new Error("Enter your school-issued email address.");
+      return unwrap(await requireSupabase().rpc("submit_student_verification", {
+        school_email: value,
+      }));
+    },
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["school-verification-status", user?.id] });
     },
   });
 }

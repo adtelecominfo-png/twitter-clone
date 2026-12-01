@@ -38,6 +38,7 @@ psql "${psql_args[@]}" -f "$root/supabase/migrations/202612010015_private_commun
 psql "${psql_args[@]}" -f "$root/supabase/migrations/202612010016_private_message_replies_reactions.sql" >/dev/null
 psql "${psql_args[@]}" -f "$root/supabase/migrations/202612010017_private_message_reporting.sql" >/dev/null
 psql "${psql_args[@]}" -f "$root/supabase/migrations/202612010018_story_report_types.sql" >/dev/null
+psql "${psql_args[@]}" -f "$root/supabase/migrations/202612010019_student_verification_review.sql" >/dev/null
 psql "${psql_args[@]}" -f "$root/supabase/tests/short-handles.sql"
 psql "${psql_args[@]}" -c "delete from auth.users where id = '33333333-3333-4333-8333-333333333333';" >/dev/null
 psql "${psql_args[@]}" -f "$root/supabase/tests/access-control.sql"
@@ -51,4 +52,5 @@ psql "${psql_args[@]}" -f "$root/supabase/tests/student-stories.sql"
 psql "${psql_args[@]}" -f "$root/supabase/tests/community-features.sql"
 psql "${psql_args[@]}" -f "$root/supabase/tests/private-communities.sql"
 psql "${psql_args[@]}" -f "$root/supabase/tests/moderation-admin.sql"
+psql "${psql_args[@]}" -f "$root/supabase/tests/student-verification.sql"
 echo "Passed isolated schema and ownership tests. Supabase Auth/Storage API integration still requires a live project."

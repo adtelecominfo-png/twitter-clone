@@ -68,20 +68,26 @@ export function AuthGate({
       return;
     }
 
-    const [{ data: admin, error: adminError }, { data: moderator, error: modError }] =
+    const [
+      { data: admin, error: adminError },
+      { data: moderator, error: modError },
+      { data: schoolReviewer, error: reviewerError },
+    ] =
       await Promise.all([
         supabase.rpc('is_admin'),
         supabase.rpc('is_moderator'),
+        supabase.rpc('is_school_reviewer'),
       ]);
-    if (adminError || modError) {
+    if (adminError || modError || reviewerError) {
       setAccess({
         kind: 'error',
-        message: (adminError ?? modError)?.message ?? 'Could not verify admin access.',
+        message: (adminError ?? modError ?? reviewerError)?.message ?? 'Could not verify admin access.',
       });
       return;
     }
     if (admin) setAccess({ kind: 'authorized', role: 'admin' });
     else if (moderator) setAccess({ kind: 'authorized', role: 'moderator' });
+    else if (schoolReviewer) setAccess({ kind: 'authorized', role: 'school_reviewer' });
     else setAccess({ kind: 'denied' });
   }, []);
 

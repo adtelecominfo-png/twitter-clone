@@ -21,6 +21,7 @@ import {
   AccessibilitySettingsPage,
   NotificationSettingsPage,
   PrivacySettingsPage,
+  SchoolVerificationPage,
 } from "./pages/settings/SettingsPreferences";
 
 function LoadingScreen() {
@@ -72,6 +73,7 @@ function App() {
     <Route path="/settings/privacy" element={<ShellRoute privatePage><PrivacySettingsPage/></ShellRoute>}/>
     <Route path="/settings/notifications" element={<ShellRoute privatePage><NotificationSettingsPage/></ShellRoute>}/>
     <Route path="/settings/accessibility" element={<ShellRoute privatePage><AccessibilitySettingsPage/></ShellRoute>}/>
+    <Route path="/settings/verification" element={<ShellRoute privatePage><SchoolVerificationPage/></ShellRoute>}/>
     <Route path="/safety" element={<ShellRoute><SafetyPage/></ShellRoute>}/>
     <Route path="*" element={<Navigate to="/" replace/>}/>
   </Routes>;

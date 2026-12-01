@@ -20,7 +20,7 @@ The operator token is for authorized administrative setup and temporary live-tes
 - `pnpm run test:supabase` — isolated temporary PostgreSQL schema and ownership checks; does not touch live data.
 - `pnpm run test:preview` — browser checks of public pages, guest guards and mobile layouts, through the shared preview proxy.
 - `RUN_SUPABASE_LIVE_TESTS=1 TEST_APP_URL=http://localhost:80 pnpm run test:live` — authorized temporary live-account checks against the configured Supabase project. Operator keys stay in memory. Test accounts and uploads are removed in cleanup; investigate any cleanup failure before rerunning.
-- `RUN_SUPABASE_LIVE_TESTS=1 TEST_APP_URL=http://localhost:80 pnpm run test:live:features` — focused live checks for block/mute, anonymous polls, reply editing, quote reposts, private text messaging, temporary stories, and public community feeds; temporary accounts are removed in cleanup.
+- `RUN_SUPABASE_LIVE_TESTS=1 TEST_APP_URL=http://localhost:80 pnpm run test:live:features` — focused live checks for block/mute, anonymous polls, reply editing, quote reposts, private text messaging, manual student verification with an MFA school reviewer, temporary stories, and public community feeds; temporary accounts and test factors are removed in cleanup.
 - Add `RUN_RESPONSIVE_AUDIT=after` for populated signed-in phone/tablet/desktop screenshots and reports. `RUN_RESPONSIVE_STATES_ONLY=1` limits the added audit to interaction states. Outputs are ignored under `generated-artifacts/`; inspect images, not only overflow measurements.
 
 Live tests confirm temporary accounts directly without sending email. They do not verify inbox confirmation/recovery delivery or production SMTP readiness.

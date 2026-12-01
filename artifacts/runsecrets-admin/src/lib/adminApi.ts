@@ -1,6 +1,6 @@
 import { supabase } from './supabase';
 
-export type AdminRole = 'admin' | 'moderator';
+export type AdminRole = 'admin' | 'moderator' | 'school_reviewer';
 
 export type Summary = {
   total_students: number;
@@ -71,6 +71,14 @@ export type Moderator = {
   created_at: string;
 };
 
+export type StudentVerificationRequest = {
+  request_id: string;
+  username: string;
+  school: string;
+  institution_email: string;
+  submitted_at: string;
+};
+
 export type ReportNote = {
   note_id: string;
   moderator_username: string;
@@ -118,6 +126,25 @@ export async function searchAccounts(query: string) {
   });
   if (error) throw error;
   return (data ?? []) as StudentAccount[];
+}
+
+export async function loadStudentVerificationQueue() {
+  const { data, error } = await supabase.rpc('admin_school_verification_queue');
+  if (error) throw error;
+  return (data ?? []) as StudentVerificationRequest[];
+}
+
+export async function reviewStudentVerification(
+  requestId: string,
+  decision: 'verified' | 'rejected',
+  reason: string,
+) {
+  const { error } = await supabase.rpc('admin_review_student_verification', {
+    target_request_id: requestId,
+    decision,
+    decision_reason: reason,
+  });
+  if (error) throw error;
 }
 
 export async function resolveReport(

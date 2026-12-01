@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { FiArrowLeft, FiArrowUpRight, FiBell, FiLock, FiPlus, FiSearch, FiSettings, FiShield, FiUserX, FiUsers, FiVolumeX, FiZap, FiMessageCircle } from "react-icons/fi";
+import { FiArrowLeft, FiArrowUpRight, FiBell, FiLock, FiPlus, FiSearch, FiSettings, FiShield, FiUserCheck, FiUserX, FiUsers, FiVolumeX, FiZap, FiMessageCircle } from "react-icons/fi";
 import { useAuthActions, useCommunities, useCommunityBySlug, useCommunityJoinRequests, useCommunityMembership, useCreateCommunity, useFeed, useFollow, useNotifications, usePeople, useProfile, useReadNotifications, useResolveCommunityJoinRequest, useSession, useSetUserSafetyRelation, useUpdateCommunity, useUpdateProfile } from "../../hooks/runsecrets";
 import useBackendStatus from "../../hooks/useBackendStatus";
 import Avatar from "../../components/runsecrets/Avatar";
@@ -290,6 +290,7 @@ export function SettingsPage() {
         <Link to="/settings/privacy"><FiShield/><span><b>Privacy & safety</b><small>Protected posts, blocks and mutes</small></span><FiArrowUpRight/></Link>
         <Link to="/settings/notifications"><FiBell/><span><b>Notifications</b><small>Choose which activity reaches you</small></span><FiArrowUpRight/></Link>
         <Link to="/settings/accessibility"><FiLock/><span><b>Accessibility</b><small>Motion and comfort preferences</small></span><FiArrowUpRight/></Link>
+        <Link to="/settings/verification"><FiUserCheck/><span><b>Campus verification</b><small>Request manual student review</small></span><FiArrowUpRight/></Link>
       </section>
      <form onSubmit={save} className="settings-section space-y-4 border-b border-white/[.07] px-5 py-6 sm:px-7"><h2 className="settings-section-title">Account</h2><div className="settings-identity flex gap-3"><Avatar profile={profile}/><div className="settings-identity-copy"><p className="settings-identity-handle text-sm font-bold">{profile?.username ? `@${profile.username}` : "Your handle"}</p><p className="mt-1 text-xs leading-5 text-[#898293]">Your public handle stays separate from your email.</p></div></div>
       <label className="block text-xs font-bold text-[#c5bdce]">Display name<input required className={`${fieldClass} mt-2`} maxLength={40} value={form.display_name} onChange={(e) => setForm({ ...form, display_name: e.target.value })} placeholder="What should people call you?"/></label>

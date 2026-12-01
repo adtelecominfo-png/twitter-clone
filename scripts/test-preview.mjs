@@ -79,7 +79,7 @@ try {
   }
   assert(await evaluate("location.pathname==='/login' && new URLSearchParams(location.search).get('next')==='/explore?compose-check=1'"),"Guest post button did not preserve the return destination");
   console.log("PASS guest floating post button and return destination");
-  for (const route of ["/settings", "/settings/privacy", "/settings/notifications", "/settings/accessibility", "/bookmarks", "/notifications"]) {
+  for (const route of ["/settings", "/settings/privacy", "/settings/notifications", "/settings/accessibility", "/settings/verification", "/bookmarks", "/notifications"]) {
     await navigate(route);
     assert(await evaluate("location.pathname === '/login'"), `Private page not protected: ${route}`);
     console.log(`PASS guest guard ${route}`);

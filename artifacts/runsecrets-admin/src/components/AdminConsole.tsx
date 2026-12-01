@@ -12,6 +12,7 @@ import {
   FileSearch,
   Flag,
   Gauge,
+  GraduationCap,
   LogOut,
   RefreshCw,
   Search,
@@ -30,8 +31,10 @@ import {
   loadModerators,
   loadReports,
   loadReportNotes,
+  loadStudentVerificationQueue,
   loadSummary,
   resolveReport,
+  reviewStudentVerification,
   searchAccounts,
   setAccountRestriction,
   setContentVisibility,
@@ -42,6 +45,7 @@ import {
   type ReportNote,
   type StudentAccount,
   type Summary,
+  type StudentVerificationRequest,
 } from '@/lib/adminApi';
 import { supabase } from '@/lib/supabase';
 
@@ -65,10 +69,11 @@ export function AdminConsole({ role }: { role: AdminRole }) {
         </header>
         <main className="page-wrap">
           <Switch>
-            <Route path="/" component={() => <Dashboard />} />
-            <Route path="/reports" component={() => <Reports role={role} />} />
+            <Route path="/" component={() => role === 'school_reviewer' ? <SchoolVerificationQueue /> : <Dashboard />} />
+            <Route path="/reports" component={() => role === 'school_reviewer' ? <RestrictedPage /> : <Reports role={role} />} />
             <Route path="/students" component={() => <Students role={role} />} />
-            <Route path="/activity" component={() => <ActivityPage />} />
+            <Route path="/activity" component={() => role === 'school_reviewer' ? <RestrictedPage /> : <ActivityPage />} />
+            <Route path="/verification" component={() => role === 'moderator' ? <RestrictedPage /> : <SchoolVerificationQueue />} />
             <Route component={() => <NotFoundPage />} />
           </Switch>
         </main>
@@ -82,10 +87,13 @@ export function AdminConsole({ role }: { role: AdminRole }) {
 
 function ConsoleNavigation({ role }: { role: AdminRole }) {
   const [location] = useLocation();
-  const links = [
+  const links = role === 'school_reviewer' ? [
+    { href: '/verification', title: 'Student verification', Icon: GraduationCap },
+  ] : [
     { href: '/', title: 'Overview', Icon: Gauge },
     { href: '/reports', title: 'Report queue', Icon: Flag },
     { href: '/students', title: 'Students & staff', Icon: Users },
+    ...(role === 'admin' ? [{ href: '/verification', title: 'Student verification', Icon: GraduationCap }] : []),
     { href: '/activity', title: 'Audit activity', Icon: Activity },
   ];
   return (
@@ -107,7 +115,7 @@ function ConsoleNavigation({ role }: { role: AdminRole }) {
       <div className="sidebar-bottom">
         <div className="role-card">
           <div className="role-avatar"><Shield size={17} /></div>
-          <div><strong>{role === 'admin' ? 'Administrator' : 'Moderator'}</strong><span>Authenticator verified</span></div>
+          <div><strong>{role === 'admin' ? 'Administrator' : role === 'school_reviewer' ? 'School reviewer' : 'Moderator'}</strong><span>Authenticator verified</span></div>
           <BadgeCheck size={16} className="role-check" />
         </div>
         <a className="public-site-link" href="/">Open student website <ArrowUpRight size={15} /></a>
@@ -679,6 +687,109 @@ function RestrictionDialog({
       </section>
     </div>
   );
+}
+
+function SchoolVerificationQueue() {
+  const [requests, setRequests] = useState<StudentVerificationRequest[]>([]);
+  const [reasons, setReasons] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  async function refresh() {
+    setLoading(true);
+    setError('');
+    try { setRequests(await loadStudentVerificationQueue()); }
+    catch (reason) { setError(errorMessage(reason)); }
+    finally { setLoading(false); }
+  }
+
+  useEffect(() => { void refresh(); }, []);
+
+  async function decide(request: StudentVerificationRequest, decision: 'verified' | 'rejected') {
+    const reason = (reasons[request.request_id] || '').trim();
+    if (reason.length < 5) return;
+    const action = decision === 'verified' ? 'verify' : 'reject';
+    if (!window.confirm(`Confirm ${action} for @${request.username}? The school email will be erased after this decision.`)) return;
+    setBusy(request.request_id);
+    setError('');
+    setNotice('');
+    try {
+      await reviewStudentVerification(request.request_id, decision, reason);
+      setNotice(`@${request.username} was ${decision === 'verified' ? 'verified' : 'rejected'}. The school email was erased.`);
+      setReasons((current) => { const next = { ...current }; delete next[request.request_id]; return next; });
+      await refresh();
+    } catch (reason) { setError(errorMessage(reason)); }
+    finally { setBusy(''); }
+  }
+
+  return (
+    <>
+      <PageHeading
+        eyebrow="CAMPUS ELIGIBILITY"
+        title="Student verification"
+        description="Review enrollment requests using the school address supplied by the student."
+        action={<button className="button button-quiet" disabled={loading} onClick={() => void refresh()}><RefreshCw size={15} /> Refresh</button>}
+      />
+      <div className="verification-privacy-note">
+        <ShieldCheck size={17} />
+        <p>The student’s sign-in email, real identity, and private messages are not shown. The submitted school email is erased as soon as a decision is saved.</p>
+      </div>
+      <div className="verification-review-note">
+        <GraduationCap size={17} />
+        <p>Manually confirm current enrollment using an independent school directory. A typed school email alone is not proof; RUNSecrets does not send a confirmation code.</p>
+      </div>
+      <NoticeLine error={error} notice={notice} />
+      <section className="panel verification-queue" aria-label="Pending student verification requests">
+        {loading && <LoadingRows />}
+        {!loading && !error && requests.length === 0 && (
+          <EmptyState Icon={GraduationCap} title="No pending student requests" copy="New requests will appear here after a student submits their school-issued email." />
+        )}
+        {!loading && requests.map((request) => (
+          <article className="verification-case" key={request.request_id}>
+            <header className="verification-case-heading">
+              <div className="verification-student-avatar">{request.username.slice(0, 1).toUpperCase()}</div>
+              <div className="verification-student-copy">
+                <strong>@{request.username}</strong>
+                <span>{request.school}</span>
+              </div>
+              <time dateTime={request.submitted_at}><Clock3 size={13} />{timeAgo(request.submitted_at)}</time>
+            </header>
+            <div className="verification-evidence">
+              <span>School-issued email</span>
+              <strong>{request.institution_email}</strong>
+            </div>
+            <label className="field-label" htmlFor={`verification-reason-${request.request_id}`}>
+              Decision reason <span>required for audit</span>
+            </label>
+            <textarea
+              id={`verification-reason-${request.request_id}`}
+              className="text-input"
+              rows={2}
+              minLength={5}
+              maxLength={1000}
+              value={reasons[request.request_id] || ''}
+              onChange={(event) => setReasons((current) => ({ ...current, [request.request_id]: event.target.value }))}
+              placeholder="Record how enrollment was checked…"
+            />
+            <div className="verification-actions">
+              <button className="button button-danger" disabled={Boolean(busy) || (reasons[request.request_id] || '').trim().length < 5} onClick={() => void decide(request, 'rejected')}>
+                <X size={15} /> Reject
+              </button>
+              <button className="button button-primary" disabled={Boolean(busy) || (reasons[request.request_id] || '').trim().length < 5} onClick={() => void decide(request, 'verified')}>
+                <Check size={15} /> Verify student
+              </button>
+            </div>
+          </article>
+        ))}
+      </section>
+    </>
+  );
+}
+
+function RestrictedPage() {
+  return <section className="panel"><EmptyState Icon={ShieldAlert} title="This staff role cannot open this section" copy="School reviewers can access student-verification cases only. Content reports, account search, and audit history require a separate moderation role." /></section>;
 }
 
 function ActivityPage() {

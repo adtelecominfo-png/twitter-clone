@@ -5,8 +5,10 @@ import Avatar from "../../components/runsecrets/Avatar";
 import {
   useAccountPreferences,
   useIncomingFollowRequests,
+  useMySchoolVerificationStatus,
   useRespondToFollowRequest,
   useSetUserSafetyRelation,
+  useSubmitStudentVerification,
   useUpdateAccountPreferences,
   useUserSafetyList,
 } from "../../hooks/runsecrets";
@@ -16,6 +18,7 @@ const settingsLinks = [
   { to: "/settings/privacy", label: "Privacy", icon: FiShield },
   { to: "/settings/notifications", label: "Notifications", icon: FiBell },
   { to: "/settings/accessibility", label: "Accessibility", icon: FiSliders },
+  { to: "/settings/verification", label: "Campus verification", icon: FiUserCheck },
 ];
 
 export function SettingsNavigation({ active = "/settings" }) {
@@ -233,6 +236,61 @@ export function AccessibilitySettingsPage() {
     <section className="settings-panel settings-note">
       <FiUserCheck aria-hidden="true"/>
       <p>RUNSecrets still follows your device’s text-size and contrast preferences where your browser supports them.</p>
+    </section>
+  </>;
+}
+
+export function SchoolVerificationPage() {
+  const statusQuery = useMySchoolVerificationStatus();
+  const submit = useSubmitStudentVerification();
+  const [schoolEmail, setSchoolEmail] = useState("");
+  const status = statusQuery.data?.status || "unverified";
+  const isLocked = status === "pending" || status === "verified";
+  const statusLabel = {
+    unverified: "Not verified",
+    pending: "Waiting for review",
+    verified: "Verified student",
+    rejected: "Not verified",
+  }[status] || "Status unavailable";
+
+  async function requestReview(event) {
+    event.preventDefault();
+    try {
+      await submit.mutateAsync(schoolEmail);
+      setSchoolEmail("");
+    } catch {
+      // Mutation errors are shown below without exposing database details.
+    }
+  }
+
+  return <>
+    <SettingsHeader active="/settings/verification" title="Campus verification"
+      description="Request a manual check that you’re currently studying at your school."/>
+    <section className="settings-panel">
+      <div className="settings-panel-heading">
+        <div><h2>Your student status</h2><p>This public badge confirms only that a reviewer approved your student request.</p></div>
+        <span className={`verification-status-chip ${status}`}>{statusLabel}</span>
+      </div>
+      {statusQuery.isLoading && <p className="settings-status">Checking your status…</p>}
+      {statusQuery.error && <p role="alert" className="settings-error">Your status could not be checked. Refresh and try again.</p>}
+      {!statusQuery.isLoading && !statusQuery.error && status === "pending" && <p className="settings-explainer">Your request is in the private school-review queue. Your sign-in email and private messages are not shown to the reviewer.</p>}
+      {!statusQuery.isLoading && !statusQuery.error && status === "verified" && <p className="settings-explainer">Your institution email was removed after review. Only your verified-student badge remains on your public profile.</p>}
+      {!statusQuery.isLoading && !statusQuery.error && status === "rejected" && <p className="settings-explainer">The reviewer could not confirm the request. You can submit again seven days after the decision.</p>}
+      {!statusQuery.isLoading && !statusQuery.error && !isLocked && <form onSubmit={requestReview} className="mt-5 space-y-3">
+        <label className="block text-xs font-bold text-[#c5bdce]" htmlFor="school-verification-email">
+          Email issued by your school
+          <input id="school-verification-email" type="email" autoComplete="email" required maxLength={254}
+            value={schoolEmail} onChange={(event) => setSchoolEmail(event.target.value)}
+            className="field mt-2 w-full px-4 py-3 text-sm" placeholder="you@your-school.edu"/>
+        </label>
+        <p className="settings-explainer">A staff reviewer checks this address manually; RUNSecrets does not send a code or email. Entering it does not verify your status. We do not collect student ID documents, and we erase this school email once a decision is made.</p>
+        {submit.error && <p role="alert" className="settings-error">{submit.error.message || "Your request could not be sent. Try again."}</p>}
+        <button type="submit" disabled={submit.isPending || !schoolEmail.trim()}
+          className="pill-button min-h-11 rounded-full bg-[#c7f36b] px-5 py-3 text-xs font-extrabold text-[#1b2011] disabled:opacity-50">
+          {submit.isPending ? "Sending request…" : "Request review"}
+        </button>
+      </form>}
+      {!statusQuery.isLoading && !statusQuery.error && statusQuery.data?.submitted_at && <p className="mt-4 text-[11px] text-[#898293]">Submitted {new Date(statusQuery.data.submitted_at).toLocaleDateString()}{statusQuery.data.reviewed_at ? ` · reviewed ${new Date(statusQuery.data.reviewed_at).toLocaleDateString()}` : ""}</p>}
     </section>
   </>;
 }
