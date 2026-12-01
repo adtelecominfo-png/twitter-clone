@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkDatabaseReadiness, requireDatabaseReady } from "../frontend/src/lib/database-readiness.js";
+import { checkDatabaseReadiness, requireDatabaseReady } from "../artifacts/runsecrets/src/lib/database-readiness.js";
 
 function database(errors = {}) {
   return { from(table) { return { select() { return { limit() { return Promise.resolve({ data: [], error: errors[table] || null }); } }; } }; } };

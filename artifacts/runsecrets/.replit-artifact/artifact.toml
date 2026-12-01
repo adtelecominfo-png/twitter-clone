@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "RUNSecrets"
+description = "The existing RUNSecrets student community website, with anonymous profiles, campus conversations, posts and replies, connected to its existing Supabase authentication, database and storage."
+version = "1.0.0"
+id = "artifacts/runsecrets"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 23622
+
+[services.development]
+run = "pnpm --filter @workspace/runsecrets run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/runsecrets", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/runsecrets/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "23622"
+BASE_PATH = "/"

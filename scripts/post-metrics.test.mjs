@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getActivityScore, getCommentCount } from "../frontend/src/lib/post-metrics.js";
+import { getActivityScore, getCommentCount } from "../artifacts/runsecrets/src/lib/post-metrics.js";
 
 test("uses reply totals rather than the length of the count summary", () => {
   assert.equal(getCommentCount({ comments: [{ count: 26 }] }), 26);

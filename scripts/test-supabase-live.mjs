@@ -13,7 +13,7 @@ import { checkReferenceLayout } from "./lib/reference-layout-checks.mjs";
 if (process.env.RUN_SUPABASE_LIVE_TESTS !== "1") {
   throw new Error("Set RUN_SUPABASE_LIVE_TESTS=1 to authorize temporary live account tests.");
 }
-const { createClient } = createRequire(new URL("../frontend/package.json", import.meta.url))("@supabase/supabase-js");
+const { createClient } = createRequire(new URL("../artifacts/runsecrets/package.json", import.meta.url))("@supabase/supabase-js");
 const url = process.env.VITE_SUPABASE_URL;
 const publicKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_ANON_KEY;
 const token = process.env.SUPABASE_ACCESS_TOKEN;

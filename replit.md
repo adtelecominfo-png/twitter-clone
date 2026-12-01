@@ -1,41 +1,33 @@
-# Running this project on Replit
+# RUNSecrets
+
+Student conversations with anonymous public identities, built with React and the existing external Supabase project.
 
 ## Preview the website
 
-The Replit preview runs the React frontend on port 5000:
+Start the managed workflow `artifacts/runsecrets: web`. The website lives in `artifacts/runsecrets/`, at preview path `/`; Vite uses the workflow's `PORT` and `BASE_PATH`. Do not start a duplicate root dev server.
 
-```sh
-npm run dev --prefix frontend
-```
+The active website connects directly to Supabase. The imported Express/MongoDB clone was unused and must not be reactivated. The scaffold API, database, and generated client packages may remain unused. Do not push a replacement database schema or convert the external database.
 
-The redesigned frontend connects directly to Supabase. It does not need the imported Express/MongoDB backend running.
+## Supabase configuration
 
-## Backend configuration
+Follow `supabase/README.md` for the existing migration history, Auth templates, and service configuration. The frontend uses `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` (or legacy anon key). Never expose a service-role key or `SUPABASE_ACCESS_TOKEN` to browser code, source, or exports.
 
-Apply the SQL migration and configure Supabase following `supabase/README.md`. The frontend needs `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` (or the legacy anon key). Do not use a service-role key in browser code. Until configured, the app shows a clear setup notice and does not simulate successful accounts or posts.
-
-## Production build
-
-```sh
-npm run build
-```
-
-This builds the frontend into `frontend/dist`. A static deployment of that folder contains only the website assets, not Replit configuration or development tooling. Supabase hosts authentication, database, and storage separately.
-
-## GitHub export
-
-Run `npm run export:github` to prepare `generated-artifacts/runsecrets-github`. This contains website source, public configuration examples, and Supabase migrations; it excludes Replit configuration, agent files, dependencies, and secrets. No remote push or deployment has been performed.
-
-## Administrative Supabase access
-
-`SUPABASE_ACCESS_TOKEN` is for operator-only Management API setup, not the running website. Never expose it through a `VITE_` variable, browser code, or GitHub export. Apply tracked migrations only to the project identified by the configured Supabase URL. Keep email confirmation enabled, preserve existing authentication redirects, and add the eventual production domain before launch.
+The operator token is for authorized administrative setup and temporary live-test fixtures only. Preserve existing data, schema, RLS, triggers, storage, Auth configuration, and redirect entries. Add development redirects only if necessary; never overwrite existing redirects or guess a production domain.
 
 ## Verification
 
-- `node --test scripts/database-readiness.test.mjs`: checks setup-state handling without a network connection.
-- `npm run test:supabase`: runs schema and ownership checks in an isolated temporary PostgreSQL instance.
-- `node scripts/test-preview.mjs`: checks public pages, guest guards, and mobile layouts.
-- `RUN_SUPABASE_LIVE_TESTS=1 node scripts/test-supabase-live.mjs`: explicitly opts into temporary live-account tests against the configured project. Requires operator access to create and remove test users and uploads. Privileged keys stay in memory and are never logged or saved. Cleanup runs even after assertion failures; investigate any cleanup failure before rerunning.
-- Add `RUN_RESPONSIVE_AUDIT=after` to the live test command to capture public/auth screens and populated feed, post, profile, settings, search, community, bookmark, notification, and safety screens at phone, tablet, and desktop widths. Reports check clipped content, mobile input sizing, and touch controls; screenshots and reports stay in ignored `generated-artifacts/responsive-audit/`. Inspect the images too—overflow measurements alone are insufficient. `RUN_RESPONSIVE_STATES_ONLY=1` limits the added audit to menus, confirmation/report forms, replies, image drafts, and short-screen focus states.
+- `pnpm run test:unit` — offline readiness, navigation, short-handle and post-metric checks.
+- `pnpm run test:supabase` — isolated temporary PostgreSQL schema and ownership checks; does not touch live data.
+- `pnpm run test:preview` — browser checks of public pages, guest guards and mobile layouts, through the shared preview proxy.
+- `RUN_SUPABASE_LIVE_TESTS=1 TEST_APP_URL=http://localhost:80 pnpm run test:live` — authorized temporary live-account checks against the configured Supabase project. Operator keys stay in memory. Test accounts and uploads are removed in cleanup; investigate any cleanup failure before rerunning.
+- Add `RUN_RESPONSIVE_AUDIT=after` for populated signed-in phone/tablet/desktop screenshots and reports. `RUN_RESPONSIVE_STATES_ONLY=1` limits the added audit to interaction states. Outputs are ignored under `generated-artifacts/`; inspect images, not only overflow measurements.
 
-Live tests confirm temporary accounts directly through the administrative API without sending email. They do not verify confirmation-email delivery. Production SMTP configuration and an actual inbox confirmation/recovery test remain required before opening registration to students.
+Live tests confirm temporary accounts directly without sending email. They do not verify inbox confirmation/recovery delivery or production SMTP readiness.
+
+## Website-only GitHub export
+
+Run `pnpm run export:github`. The allowlisted source export is written to ignored `generated-artifacts/runsecrets-github/`. It includes a standalone `frontend/`, public configuration examples, Supabase migrations/templates and setup instructions, without workspace packages, Replit/agent configuration, dependencies, secrets or generated tests. Its README explains standalone installation and static hosting. No remote push or publication is performed.
+
+## Preservation constraints
+
+See `.agents/memory/runsecrets.md` for the user's durable product direction, visual approvals, and interaction-preservation requirements with their rationale. This structural port adds no features; expanded product capabilities remain in the existing feature tasks.

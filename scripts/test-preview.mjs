@@ -5,7 +5,7 @@ import path from "node:path";
 import assert from "node:assert/strict";
 
 // Signed-out smoke tests via Chromium's DevTools protocol; no extra test packages.
-const base = process.env.TEST_APP_URL || "http://127.0.0.1:5000";
+const base = process.env.TEST_APP_URL || "http://localhost:80";
 const temp = await mkdtemp(path.join(os.tmpdir(), "runsecrets-browser-"));
 const chrome = spawn(process.env.CHROMIUM_PATH || "chromium", [
   "--headless", "--no-sandbox", "--disable-dev-shm-usage",
