@@ -21,6 +21,12 @@ Student verification is a manual review: a school email is evidence to inspect, 
 
 **How to apply:** Keep verification status pending until a reviewer independently confirms enrollment. Keep only the public verified-student boolean after approval and do not describe this manual flow as email-verified.
 
+Students may change their anonymous handle once every 30 days. Reserve former handles privately without storing a former-to-current account mapping; do not redirect old profile URLs to the new identity. Existing posts and replies display the current handle, so the change is not a content-erasure or anonymity guarantee.
+
+**Why:** Redirecting public aliases would directly connect old and new identities, while reusing an old alias could send historical links to another student.
+
+**How to apply:** Keep the cooldown and server-side reservation checks; clearly warn users that old URLs stop working and existing posts update to the new handle.
+
 Public anonymous handles should be short and readable, not an alias followed by the full account UUID.
 
 **Why:** The user rejected the long UUID-based tags as absurd.

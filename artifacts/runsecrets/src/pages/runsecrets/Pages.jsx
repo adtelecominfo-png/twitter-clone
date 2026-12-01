@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { FiArrowLeft, FiArrowUpRight, FiBell, FiLock, FiPlus, FiSearch, FiSettings, FiShield, FiUserCheck, FiUserX, FiUsers, FiVolumeX, FiZap, FiMessageCircle } from "react-icons/fi";
-import { useAuthActions, useCommunities, useCommunityBySlug, useCommunityJoinRequests, useCommunityMembership, useCreateCommunity, useFeed, useFollow, useNotifications, usePeople, useProfile, useReadNotifications, useResolveCommunityJoinRequest, useSession, useSetUserSafetyRelation, useUpdateCommunity, useUpdateProfile } from "../../hooks/runsecrets";
+import { useAuthActions, useChangeStudentHandle, useCommunities, useCommunityBySlug, useCommunityJoinRequests, useCommunityMembership, useCreateCommunity, useFeed, useFollow, useNotifications, usePeople, useProfile, useReadNotifications, useResolveCommunityJoinRequest, useSession, useSetUserSafetyRelation, useUpdateCommunity, useUpdateProfile } from "../../hooks/runsecrets";
 import useBackendStatus from "../../hooks/useBackendStatus";
 import Avatar from "../../components/runsecrets/Avatar";
 import Brand from "../../components/runsecrets/Brand";
@@ -272,16 +272,47 @@ function notificationText(kind) { return ({
 export function SettingsPage() {
   const { profile, refresh, signOut } = useSession();
   const updateProfile = useUpdateProfile();
+  const changeHandle = useChangeStudentHandle();
   const auth = useAuthActions();
   const navigate = useNavigate();
   const [form, setForm] = useState({ display_name: profile?.display_name || "", bio: profile?.bio || "", school: profile?.school || "" });
+  const [handle, setHandle] = useState(profile?.username || "");
+  const [handleNotice, setHandleNotice] = useState("");
+  const [handleNoticeError, setHandleNoticeError] = useState(false);
   const [password, setPassword] = useState("");
   const [notice, setNotice] = useState("");
   const [noticeError, setNoticeError] = useState(false);
   const [passwordPending, setPasswordPending] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
-  useEffect(() => { setForm({ display_name: profile?.display_name || "", bio: profile?.bio || "", school: profile?.school || "" }); }, [profile]);
+  useEffect(() => {
+    setForm({ display_name: profile?.display_name || "", bio: profile?.bio || "", school: profile?.school || "" });
+    setHandle(profile?.username || "");
+  }, [profile]);
   const save = async (event) => { event.preventDefault(); setNotice(""); setNoticeError(false); try { await updateProfile.mutateAsync(form); await refresh(); setNotice("Your corner is updated."); } catch (error) { setNoticeError(true); setNotice(error.message || "Could not save your profile."); } };
+  const saveHandle = async (event) => {
+    event.preventDefault();
+    setHandleNotice("");
+    setHandleNoticeError(false);
+    const requested = handle.trim().replace(/^@/, "").toLowerCase();
+    if (requested === profile?.username) {
+      setHandleNotice("That is already your handle.");
+      return;
+    }
+    if (!window.confirm("Changing your handle updates the name on your existing posts and replies. Your old profile link will stop working, the old handle cannot be reused, and old screenshots or copied posts may still connect the two. Continue?")) return;
+    try {
+      const result = await changeHandle.mutateAsync(requested);
+      await refresh();
+      setHandle(result.username);
+      setHandleNotice("Your new handle is live.");
+    } catch (error) {
+      setHandleNoticeError(true);
+      setHandleNotice(error.message || "Could not change your handle.");
+    }
+  };
+  const nextHandleChange = profile?.handle_changed_at
+    ? Date.parse(profile.handle_changed_at) + 30 * 24 * 60 * 60 * 1000
+    : null;
+  const handleCoolingDown = Boolean(nextHandleChange && nextHandleChange > Date.now());
   const updatePass = async (event) => { event.preventDefault(); setNotice(""); setNoticeError(false); setPasswordPending(true); try { await auth.updatePassword(password); setPassword(""); setNotice("Password updated."); } catch (error) { setNoticeError(true); setNotice(error.message || "Could not update password."); } finally { setPasswordPending(false); } };
   const logout = async () => { setSigningOut(true); try { await signOut(); navigate("/"); } catch { setNoticeError(true); setNotice("Could not sign out right now."); setSigningOut(false); } };
   return <><header className={pageTop}><h1 className="font-display">Settings</h1><p className="settings-page-subtitle">Make this corner work for you.</p></header>
@@ -298,6 +329,30 @@ export function SettingsPage() {
       <label className="block text-xs font-bold text-[#c5bdce]">Campus / school<input required className={`${fieldClass} mt-2`} maxLength={100} value={form.school} onChange={(e) => setForm({ ...form, school: e.target.value })} placeholder="Your campus"/></label>
       <button disabled={updateProfile.isPending} className="pill-button rounded-full bg-[#c7f36b] px-5 py-3 text-xs font-extrabold text-[#1b2011] disabled:opacity-50">{updateProfile.isPending ? "Saving…" : "Save my corner"}</button>
     </form>
+      <form onSubmit={saveHandle} data-testid="form-handle-change" className="settings-section space-y-4 border-b border-white/[.07] px-5 py-6 sm:px-7">
+        <h2 className="settings-section-title">Anonymous handle</h2>
+        <p className="max-w-[620px] text-xs leading-5 text-[#898293]">Choose a short public tag that does not identify you. Use 3–24 lowercase letters, numbers, or underscores.</p>
+        <label className="block max-w-[620px] text-xs font-bold text-[#c5bdce]" htmlFor="public-handle">
+          Public handle
+          <div className="mt-2 flex min-w-0 items-center rounded-[15px] border border-white/[.12] bg-[rgba(18,15,25,.76)] pl-4 focus-within:border-[#b69aff]/70 focus-within:ring-2 focus-within:ring-[#b69aff]/10">
+            <span aria-hidden="true" className="text-sm text-[#a795c4]">@</span>
+            <input id="public-handle" aria-label="New public handle" autoCapitalize="none" autoComplete="off" spellCheck="false"
+              required minLength={3} maxLength={24} pattern="[a-zA-Z0-9_]{3,24}" value={handle}
+              onChange={(event) => setHandle(event.target.value.replace(/^@/, "").slice(0, 24))}
+              className="min-w-0 flex-1 bg-transparent px-2 py-3 text-sm text-[#f2edf7] outline-none"
+              placeholder="your_handle" disabled={handleCoolingDown || changeHandle.isPending}/>
+          </div>
+        </label>
+        <p className="max-w-[620px] text-xs leading-5 text-[#b7abc9]">
+          Your new handle appears on your existing posts and replies. Your old profile URL will stop working, and an old handle cannot be claimed again. Handle changes are limited to once every 30 days; screenshots and copied posts are not changed.
+        </p>
+        {handleCoolingDown && <p className="text-xs text-[#898293]">You can change it again after {new Date(nextHandleChange).toLocaleDateString()}.</p>}
+        {handleNotice && <p role={handleNoticeError ? "alert" : "status"} className={`text-xs ${handleNoticeError ? "text-[#ff9caa]" : "text-[#c7f36b]"}`}>{handleNotice}</p>}
+        <button type="submit" disabled={handleCoolingDown || changeHandle.isPending || handle.trim().replace(/^@/, "").toLowerCase() === profile?.username}
+          className="pill-button min-h-11 rounded-full border border-white/10 px-5 py-3 text-xs font-extrabold text-[#e3d9ed] disabled:opacity-40">
+          {changeHandle.isPending ? "Changing…" : "Change my handle"}
+        </button>
+      </form>
      <form onSubmit={updatePass} className="settings-section space-y-3 border-b border-white/[.07] px-5 py-6 sm:px-7"><h2 className="settings-section-title flex items-center gap-2"><FiLock className="text-[#c9adff]"/>Password</h2><p className="text-xs leading-5 text-[#898293]">Choose a new password for your account.</p><PasswordInput autoComplete="new-password" minLength={8} required className={fieldClass} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" aria-label="New password"/><button disabled={!password || passwordPending} className="rounded-full border border-white/10 px-4 py-2.5 text-xs font-bold text-[#d5c9e7] disabled:opacity-40">{passwordPending ? "Updating…" : "Update password"}</button></form>
     <div className="px-5 py-6 sm:px-7"><p aria-live="polite" className={`mb-4 text-xs ${noticeError ? "text-[#ff9caa]" : "text-[#c7f36b]"}`}>{notice}</p><button onClick={logout} disabled={signingOut} className="rounded-full border border-[#ff9caa]/20 px-4 py-2.5 text-xs font-bold text-[#ffabb7] hover:bg-[#ff9caa]/[.06] disabled:opacity-50">{signingOut ? "Signing out…" : "Sign out"}</button></div>
   </>;

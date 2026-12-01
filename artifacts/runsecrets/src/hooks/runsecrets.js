@@ -10,6 +10,7 @@ import { getActivityScore } from "../lib/post-metrics";
 export { isSupabaseConfigured };
 const SessionContext = createContext(null);
 const publicProfile = "id,username,display_name,avatar_seed,bio,school,student_verified,created_at";
+const ownProfileFields = `${publicProfile},handle_changed_at`;
 const postFields = `id,author_id,body,category,content_warning,media_url,media_path,community_id,is_quote,quote_post_id,created_at,author:profiles!posts_author_id_fkey(${publicProfile}),community:communities!posts_community_id_fkey(name,slug,visibility),likes(user_id),bookmarks(user_id),reposts(user_id),comments(count)`;
 const accountPreferenceFields = "private_account,show_sensitive_content,notify_likes,notify_comments,notify_follows,notify_reposts,notify_messages,message_permission,story_visibility,notify_stories,reduce_motion";
 export const defaultAccountPreferences = Object.freeze({
@@ -150,7 +151,7 @@ export function SessionProvider({ children }) {
 
   const profileQuery = useQuery({
     queryKey: ["own-profile", session?.user?.id],
-    queryFn: async () => unwrap(await requireSupabase().from("profiles").select(publicProfile).eq("id", session.user.id).single()),
+    queryFn: async () => unwrap(await requireSupabase().from("profiles").select(ownProfileFields).eq("id", session.user.id).single()),
     enabled: Boolean(session?.user),
     retry: false,
   });
@@ -637,6 +638,23 @@ export function useUpdateProfile() {
       client.invalidateQueries({ queryKey: ["profile"] });
       client.invalidateQueries({ queryKey: ["feed"] });
     },
+  });
+}
+
+export function useChangeStudentHandle() {
+  const { user } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (requestedHandle) => {
+      requireUser(user);
+      const rows = unwrap(await requireSupabase().rpc("change_student_handle", {
+        requested_handle: requestedHandle,
+      }));
+      const result = Array.isArray(rows) ? rows[0] : rows;
+      if (!result?.username) throw new Error("Your handle could not be changed. Refresh and try again.");
+      return result;
+    },
+    onSuccess: async () => { await client.invalidateQueries(); },
   });
 }
 

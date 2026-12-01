@@ -46,6 +46,7 @@ export async function captureResponsiveAudit(browser, { postId, otherPostId, use
       await writeFile(`${directory}/${width}-more-menu.jpg`, Buffer.from(data, "base64"));
       await browser.navigate("/");
       await sleep(500);
+      await browser.waitFor(`document.getElementById('post-${postId}') !== null`, "own post in the responsive feed");
       await browser.evaluate(`document.querySelector('#post-${postId} [aria-label="Post options"]').scrollIntoView({block:'center'})`);
       await sleep(500);
       await browser.evaluate(`document.querySelector('#post-${postId} [aria-label="Post options"]').click()`);

@@ -30,6 +30,7 @@ const options = { auth: { persistSession: false, autoRefreshToken: false, detect
 const admin = createClient(url, operatorKey, options);
 const guest = createClient(url, publicKey, options);
 const students = [];
+const reservedHandles = [];
 const uploads = [];
 const protectedUploads = [];
 const timers = [];
@@ -59,6 +60,12 @@ try {
   assert(profiles.every((profile) => !profile.username.includes(profile.id.replaceAll("-", ""))), "Handle exposes the account ID");
   assert(profiles.every((profile) => !("email" in profile) && !("phone" in profile)), "Public profile includes private contact fields");
   pass("real Auth login and generated public identities without exposed contact fields");
+  assert((await b.client.rpc("change_student_handle", {
+    requested_handle: profiles.find((profile) => profile.id === a.id).username,
+  })).error, "Another student claimed an existing handle");
+  assert((await b.client.from("profiles").update({ username: "direct_edit" }).eq("id", b.id)).error,
+    "A student changed their handle outside the protected RPC");
+  pass("student handles reject cross-account claims and direct database edits");
 
   const body = `Temporary RUNSecrets setup verification ${randomUUID()}`;
   const post = checked(await a.client.from("posts").insert({ author_id: a.id, body }).select("id").single(), "Publish post");
@@ -190,7 +197,18 @@ try {
     (process.env.RUN_RESPONSIVE_AUDIT ? "\n\nLong-link layout check: https://example.invalid/" + "long-unbroken-link-".repeat(12) : "");
   await browser.fill('[aria-label="Write your post"]', uiBody);
   await browser.evaluate("document.querySelector('[aria-label=\"Write your post\"]').closest('form').requestSubmit()");
-  await browser.waitFor(`Array.from(document.querySelectorAll('article')).some(article => article.innerText.includes(${JSON.stringify(uiBody)}))`, "published post");
+  const publishedPostExpression = `Array.from(document.querySelectorAll('article')).some(article => article.innerText.includes(${JSON.stringify(uiBody)}))`;
+  try {
+    await browser.waitFor(publishedPostExpression, "published post");
+  } catch (error) {
+    const state = await browser.evaluate(`(() => ({
+      route:location.pathname,
+      dialog:document.querySelector('dialog[open]')?.innerText || null,
+      composer:document.querySelector('[aria-label="Write your post"]')?.value || null,
+      body:document.body.innerText.slice(-1200)
+    }))()`);
+    throw new Error(`${error.message}; publish state: ${JSON.stringify(state)}`);
+  }
   await browser.waitFor("document.querySelector('dialog[open]')===null", "publishing closed post dialog");
   const uiPost = checked(await a.client.from("posts").select("id").eq("body", uiBody).eq("author_id", a.id).single(), "Browser post persistence");
   checked(await a.client.from("comments").insert(Array.from({ length: 26 }, (_, index) => ({
@@ -225,6 +243,57 @@ try {
   await browser.waitFor("document.body.innerText.includes('Your corner is updated.')", "profile update confirmation");
   const profile = checked(await a.client.from("profiles").select("bio").eq("id", a.id).single(), "Read updated profile");
   assert.equal(profile.bio, "Temporary settings verification");
+  const oldHandle = firstProfile.username;
+  reservedHandles.push(oldHandle);
+  const nextHandle = `campus_${randomUUID().replaceAll("-", "").slice(0, 8)}`;
+  await browser.evaluate("window.confirm=()=>true");
+  await browser.fill('[aria-label="New public handle"]', nextHandle);
+  await browser.evaluate("document.querySelector('[data-testid=\"form-handle-change\"]').requestSubmit()");
+  await browser.waitFor("document.body.innerText.includes('Your new handle is live.')", "public handle change");
+  const changedProfile = checked(await a.client.from("profiles").select("username").eq("id", a.id).single(), "Read changed handle");
+  assert.equal(changedProfile.username, nextHandle);
+  firstProfile.username = nextHandle;
+  assert((await b.client.rpc("change_student_handle", { requested_handle: oldHandle })).error,
+    "Another student reclaimed a previous handle");
+  assert((await a.client.rpc("change_student_handle", { requested_handle: `fresh_${randomUUID().slice(0, 8)}` })).error,
+    "A student changed their handle again during the 30-day cooldown");
+  const handleAuditStage = process.env.RUN_HANDLE_SCREENSHOTS || process.env.RUN_RESPONSIVE_AUDIT;
+  const handleAuditDir = handleAuditStage
+    ? `generated-artifacts/responsive-audit/${handleAuditStage}`
+    : null;
+  if (handleAuditDir) await mkdir(handleAuditDir, { recursive: true });
+  for (const width of [320, 390, 768, 1280]) {
+    await browser.send("Emulation.setDeviceMetricsOverride", {
+      width, height: 844, deviceScaleFactor: 1, mobile: width <= 680,
+    });
+    await browser.navigate("/settings");
+    await browser.waitFor("document.querySelector('[aria-label=\"New public handle\"]') !== null", "handle settings layout");
+    const layout = await browser.evaluate(`(() => {
+      const form=document.querySelector('[data-testid="form-handle-change"]');
+      const input=document.querySelector('[aria-label="New public handle"]');
+      const button=form?.querySelector('button[type=submit]');
+      const inBounds=(element)=>{const r=element?.getBoundingClientRect();return Boolean(r&&r.width>0&&r.height>=40&&r.left>=0&&r.right<=innerWidth)};
+      return {overflow:document.documentElement.scrollWidth>innerWidth,formVisible:Boolean(form&&form.checkVisibility()),inputVisible:inBounds(input),buttonVisible:inBounds(button)};
+    })()`);
+    assert(!layout.overflow && layout.formVisible && layout.inputVisible && layout.buttonVisible,
+      `Handle settings do not fit at ${width}px: ${JSON.stringify(layout)}`);
+    if (handleAuditDir) {
+      await browser.evaluate("document.querySelector('[data-testid=\"form-handle-change\"]').scrollIntoView({block:'center'})");
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      const { data } = await browser.send("Page.captureScreenshot", { format: "jpeg", quality: 75 });
+      await writeFile(`${handleAuditDir}/${width}-handle-settings.jpg`, Buffer.from(data, "base64"));
+    }
+  }
+  await browser.send("Emulation.setDeviceMetricsOverride", {
+    width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false,
+  });
+  await browser.navigate(`/profile/${oldHandle}`);
+  await browser.waitFor("document.body.innerText.includes('Can’t find that corner.')", "old handle URL no longer identifying the renamed profile");
+  await browser.navigate(`/profile/${nextHandle}`);
+  await browser.waitFor(`document.querySelector('.profile-full-handle')?.textContent === ${JSON.stringify(`@${nextHandle}`)}`, "new public profile URL");
+  pass("handle change updates the profile, retires the old URL, reserves the old tag and enforces the cooldown");
+  await browser.navigate("/settings");
+  await browser.waitFor("document.querySelector('[aria-label=\"New public handle\"]')?.disabled", "handle cooldown shown in settings");
   await browser.fill('input[autocomplete="new-password"]', "visibility-check-only");
   await browser.evaluate("document.querySelector('[aria-label=\"Show password\"]').click()");
   assert(await browser.evaluate("document.querySelector('input[autocomplete=\"new-password\"]').type === 'text'"), "Settings password cannot be revealed");
@@ -363,6 +432,10 @@ try {
   }
   if (protectedUploads.length) {
     const result = await admin.storage.from("protected-post-media").remove(protectedUploads);
+    if (result.error) cleanupFailed = true;
+  }
+  if (reservedHandles.length) {
+    const result = await admin.from("reserved_student_handles").delete().in("username", reservedHandles);
     if (result.error) cleanupFailed = true;
   }
   for (const student of students) {
