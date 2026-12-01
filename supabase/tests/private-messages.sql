@@ -105,6 +105,71 @@ select public.send_private_message(
 ) as second_message_id \gset
 set app.test_second_message_id = :'second_message_id';
 set request.jwt.claim.sub = 'b4b4b4b4-b4b4-44b4-84b4-b4b4b4b4b4b4';
+select public.create_private_message_report(
+  (select id from public.private_messages
+    where conversation_id = current_setting('app.test_conversation_id')::uuid
+      and body = 'Hello from an anonymous campus account.'),
+  'The other student shared a harmful message.'
+) as message_report_id \gset
+set app.test_message_report_id = :'message_report_id';
+select message_id as reported_message_id from public.reports
+where id = current_setting('app.test_message_report_id')::uuid \gset
+set app.test_reported_message_id = :'reported_message_id';
+do $$
+declare denied boolean := false;
+begin
+  if not exists(select 1 from public.reports
+      where id = current_setting('app.test_message_report_id')::uuid
+        and target_type = 'message'
+        and message_snapshot = 'Hello from an anonymous campus account.') then
+    raise exception 'The message report did not retain its private evidence';
+  end if;
+  begin
+    perform public.create_private_message_report(
+      (select id from public.private_messages
+        where conversation_id = current_setting('app.test_conversation_id')::uuid
+          and body = 'Hello from an anonymous campus account.'),
+      'Duplicate report.'
+    );
+  exception when raise_exception then denied := true;
+  end;
+  if not denied then raise exception 'A duplicate private-message report was accepted'; end if;
+end $$;
+set request.jwt.claim.sub = 'c5c5c5c5-c5c5-45c5-85c5-c5c5c5c5c5c5';
+do $$
+declare denied boolean := false;
+begin
+  if exists(select 1 from public.reports where id = current_setting('app.test_message_report_id')::uuid) then
+    raise exception 'The message author could read another student''s private report';
+  end if;
+  begin
+    perform public.create_private_message_report(
+      (select id from public.private_messages
+        where conversation_id = current_setting('app.test_conversation_id')::uuid
+          and body = 'Hello from an anonymous campus account.'),
+      'The sender cannot report another student''s conversation.'
+    );
+    raise exception 'A student unexpectedly reported their own message';
+  exception when raise_exception then
+    if sqlerrm = 'A student unexpectedly reported their own message' then raise; end if;
+  end;
+end $$;
+set request.jwt.claim.sub = 'd6d6d6d6-d6d6-46d6-86d6-d6d6d6d6d6d6';
+do $$
+declare denied boolean := false;
+begin
+  begin
+    perform public.create_private_message_report(
+      (select id from public.private_messages
+        where conversation_id = current_setting('app.test_conversation_id')::uuid
+        limit 1),
+      'An outsider cannot report a private message.'
+    );
+  exception when raise_exception then denied := true;
+  end;
+  if not denied then raise exception 'A non-member reported a private conversation message'; end if;
+end $$;
+set request.jwt.claim.sub = 'b4b4b4b4-b4b4-44b4-84b4-b4b4b4b4b4b4';
 select public.toggle_private_message_reaction(
   current_setting('app.test_second_message_id')::uuid, '💛'
 );
@@ -161,6 +226,10 @@ begin
     raise exception 'The other participant did not see aggregate reaction state';
   end if;
 end $$;
+select public.create_private_message_report(
+  current_setting('app.test_reply_message_id')::uuid,
+  'A reply for the private-message moderation test.'
+);
 select public.toggle_private_message_reaction(
   current_setting('app.test_reply_message_id')::uuid, '😂'
 );
@@ -231,6 +300,18 @@ begin
   if (select status from public.private_message_requests
       where id = current_setting('app.test_declined_request_id')::uuid) <> 'declined' then
     raise exception 'Declining a request did not save the decision';
+  end if;
+end $$;
+set request.jwt.claim.sub = 'c5c5c5c5-c5c5-45c5-85c5-c5c5c5c5c5c5';
+select public.delete_private_message(current_setting('app.test_reported_message_id')::uuid);
+set request.jwt.claim.sub = 'b4b4b4b4-b4b4-44b4-84b4-b4b4b4b4b4b4';
+do $$
+begin
+  if not exists(select 1 from public.reports
+      where id = current_setting('app.test_message_report_id')::uuid
+        and message_snapshot = 'Hello from an anonymous campus account.'
+        and message_id = current_setting('app.test_reported_message_id')::uuid) then
+    raise exception 'A sender deletion removed the private moderation evidence';
   end if;
 end $$;
 reset role;

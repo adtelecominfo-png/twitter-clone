@@ -1004,6 +1004,21 @@ export function useTogglePrivateMessageReaction() {
   });
 }
 
+export function useReportPrivateMessage() {
+  const { user } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ messageId, reason }) => {
+      requireUser(user);
+      return unwrap(await requireSupabase().rpc("create_private_message_report", {
+        target_message_id: messageId,
+        report_reason: reason,
+      }));
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: ["private-message-reports", user?.id] }),
+  });
+}
+
 export function useMarkPrivateConversationRead() {
   const { user } = useSession();
   const client = useQueryClient();

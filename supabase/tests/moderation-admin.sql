@@ -111,6 +111,50 @@ begin
   end if;
 end $$;
 
+do $$
+begin
+  if not exists(select 1 from public.admin_report_queue() q
+      join public.reports r on r.id = q.report_id
+      where r.reason = 'The other student shared a harmful message.'
+        and q.target_type = 'message'
+        and q.message_body = 'Hello from an anonymous campus account.') then
+    raise exception 'The report queue did not expose only the reported private message';
+  end if;
+  if not exists(select 1 from public.admin_report_queue() q
+      join public.reports r on r.id = q.report_id
+      where r.reason = 'A reply for the private-message moderation test.'
+        and q.target_type = 'message'
+        and q.message_body = 'A reply tied to the earlier message.') then
+    raise exception 'The report queue omitted a second, individually reported private message';
+  end if;
+end $$;
+select public.admin_set_content_visibility(
+  'message',
+  (select message_id from public.reports where reason = 'A reply for the private-message moderation test.'),
+  false,
+  'Test-only private message moderation.'
+);
+set request.jwt.claim.sub = 'b4b4b4b4-b4b4-44b4-84b4-b4b4b4b4b4b4';
+do $$
+begin
+  if exists(select 1 from public.private_messages
+      where id = (select message_id from public.reports
+        where reason = 'A reply for the private-message moderation test.')) then
+    raise exception 'A message hidden by staff remained visible to conversation participants';
+  end if;
+end $$;
+set request.jwt.claim.sub = '77777777-7777-4777-8777-777777777777';
+do $$
+begin
+  if not exists(select 1 from public.admin_report_queue() q
+      join public.reports r on r.id = q.report_id
+      where r.reason = 'A reply for the private-message moderation test.'
+        and q.target_type = 'message' and q.message_moderation_status = 'hidden'
+        and q.message_body = 'A reply tied to the earlier message.') then
+    raise exception 'Hiding a private message removed its report evidence or status';
+  end if;
+end $$;
+
 set request.jwt.claim.sub = '88888888-8888-4888-8888-888888888888';
 set request.jwt.claims = '{"aal":"aal2","role":"authenticated"}';
 do $$

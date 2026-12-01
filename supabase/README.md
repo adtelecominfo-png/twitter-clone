@@ -89,14 +89,18 @@ The account privacy migration adds `account_preferences`, `follow_requests`, pri
 
 `202612010016_private_message_replies_reactions.sql` adds in-conversation replies and a small set of reactions. Reply targets must be active messages in the same conversation; reactions are returned as counts and a per-viewer selection, never as participant identities. Deleted messages lose their reactions while replies keep a safe “message deleted” reference.
 
+`202612010017_private_message_reporting.sql` adds participant-submitted message reports with a private evidence snapshot, MFA-gated review in the separate admin app, and admin-only hide/restore actions. Reported content is shown to staff through the case queue only; there is no general staff inbox or conversation browser.
+
+`202612010018_story_report_types.sql` marks new story reports with their explicit target type so the shared case queue classifies them consistently.
+
 ## Moderator and administrator access
 
 `202612010004_moderation_admin_security.sql` adds explicit moderator roles, an MFA check based on Supabase Auth's `aal2` claim, a protected report queue, staff-only case notes and assignments, temporary account restrictions, post/comment hide-and-restore actions, and an append-only audit trail. `202612010005_moderator_deactivation.sql` revokes staff access without deleting their historical case notes. Apply both after the earlier account migrations.
 
-The separate staff console is the `RUNSecrets Admin` artifact at `/runsecrets-admin/`. It uses the public Supabase key and the signed-in staff member's session; no service-role key is shipped to the browser. Staff must enroll or verify a TOTP authenticator before the database returns privileged data. Administrators can search anonymous handles, review reports, set limited temporary restrictions, and manage non-admin staff roles. The console never queries Auth emails or private messages.
+The separate staff console is the `RUNSecrets Admin` artifact at `/runsecrets-admin/`. It uses the public Supabase key and the signed-in staff member's session; no service-role key is shipped to the browser. Staff must enroll or verify a TOTP authenticator before the database returns privileged data. Administrators can search anonymous handles, review reports, set limited temporary restrictions, and manage non-admin staff roles. The console never queries Auth emails or unreported private conversations; reported messages are available only in their individual case records.
 
 Never grant the first administrator from browser code. Bootstrap an approved, confirmed Auth account through a trusted operator connection only after the MFA-gated database migration is applied. Verify password-only access remains denied. The first administrator must complete authenticator enrollment before using staff tools.
 
-The full product brief still calls for features that are **not implemented yet**: phone/SMS authentication, verified student eligibility, video/voice posts and private-message attachments, controlled identity changes, typing and online indicators, message reports, advanced audience controls, appeals, push notifications, account deletion and active-session management, and expanded settings/help/legal pages.
+The remaining requested features that are **not implemented yet** include verified student eligibility, video/voice posts and private-message attachments, controlled identity changes, typing and online indicators, advanced audience controls, appeals, push notifications, account deletion and active-session management, and expanded settings/help/legal pages. Phone-number sign-up, phone-number login, and SMS are excluded from RUNSecrets scope at the user's request.
 
 Do not advertise those features as available or treat this foundation as production-ready until those flows and live access-control tests have been completed.

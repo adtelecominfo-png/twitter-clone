@@ -141,6 +141,21 @@ try {
   assert.equal(outsiderReactions.length, 0, "An outsider could read private-message reaction state.");
   const outsiderReaction = await other.client.rpc("toggle_private_message_reaction", { target_message_id: replyMessage.id, target_emoji: "👀" });
   assert.equal(outsiderReaction.error?.code, "P0001", "An outsider reacted to a private message.");
+  await browser.evaluate(`document.querySelector('[data-testid="message-report-${firstMessage.id}"]').click()`);
+  await browser.waitFor(`document.querySelector('#report-message-${firstMessage.id}') !== null`, "private-message report form");
+  const reportReason = `A test-only report for ${randomUUID()}`;
+  await browser.fill(`#report-message-${firstMessage.id}`, reportReason);
+  await browser.evaluate(`document.querySelector('[data-testid="private-message-${firstMessage.id}"] .message-report-form').requestSubmit()`);
+  await browser.waitFor("document.body.innerText.includes('Report sent privately to the RUNSecrets safety team.')", "private report confirmation");
+  const messageReport = checked(await owner.client.from("reports").select("id,message_id,message_snapshot,target_type,reason")
+    .eq("reporter_id", owner.id).eq("reason", reportReason).single(), "Verify confidential message report");
+  assert.equal(messageReport.message_id, firstMessage.id);
+  assert.equal(messageReport.target_type, "message");
+  assert.equal(messageReport.message_snapshot, opening);
+  assert.equal(checked(await sender.client.from("reports").select("id").eq("id", messageReport.id), "Check report visibility for message author").length, 0,
+    "The reported student could read the reporter's identity or report details.");
+  assert.equal(checked(await other.client.from("reports").select("id").eq("id", messageReport.id), "Check report visibility for an outsider").length, 0,
+    "A non-participant could read a private-message report.");
   const privateConversations = checked(await sender.client.rpc("list_private_conversations"), "Read the sender's conversation list");
   assert.equal(Number(privateConversations.find((item) => item.conversation_id === conversationId)?.unread_count), 1,
     "A new message did not update the unread count.");
@@ -157,12 +172,13 @@ try {
       const composer=document.querySelector('.message-composer'), send=composer?.querySelector('.message-send');
       const bubble=[...document.querySelectorAll('.message-bubble')].at(-1);
       const composerRect=composer?.getBoundingClientRect(), sendRect=send?.getBoundingClientRect(), bubbleRect=bubble?.getBoundingClientRect();
-      const fab=document.querySelector('.floating-compose')?.getBoundingClientRect();
+      const fabButton=document.querySelector('.floating-compose');
+      const fab=fabButton?.getBoundingClientRect();
       const sendOverlap=Boolean(sendRect && fab && sendRect.left<fab.right && sendRect.right>fab.left && sendRect.top<fab.bottom && sendRect.bottom>fab.top);
       return {
         fits:document.documentElement.scrollWidth<=innerWidth && Boolean(composerRect && composerRect.left>=0 && composerRect.right<=innerWidth && bubbleRect && bubbleRect.left>=0 && bubbleRect.right<=innerWidth),
-        controlsClear:innerWidth>900 || !sendOverlap,
-        width:innerWidth,scrollWidth:document.documentElement.scrollWidth,sendOverlap
+        controlsClear:!fabButton,
+        width:innerWidth,scrollWidth:document.documentElement.scrollWidth,sendOverlap,postButtonPresent:Boolean(fabButton)
       };
     })()`);
     assert(layout.fits && layout.controlsClear, `Private messages do not fit at ${width}px: ${JSON.stringify(layout)}.`);

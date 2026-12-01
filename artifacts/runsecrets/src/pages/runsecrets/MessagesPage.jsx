@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { FiArrowLeft, FiCheck, FiCornerUpLeft, FiMessageCircle, FiSearch, FiSend, FiSmile, FiTrash2, FiX } from "react-icons/fi";
+import { FiArrowLeft, FiCheck, FiCornerUpLeft, FiFlag, FiMessageCircle, FiSearch, FiSend, FiSmile, FiTrash2, FiX } from "react-icons/fi";
 import Avatar from "../../components/runsecrets/Avatar";
 import { useSession } from "../../hooks/runsecrets";
 import {
@@ -10,6 +10,7 @@ import {
   usePrivateMessages,
   usePrivateMessageRequests,
   useDirectProfile,
+  useReportPrivateMessage,
   useRequestPrivateMessage,
   useRespondPrivateMessageRequest,
   useSendPrivateMessage,
@@ -32,12 +33,17 @@ export default function MessagesPage() {
   const request = useRequestPrivateMessage();
   const send = useSendPrivateMessage();
   const react = useTogglePrivateMessageReaction();
+  const report = useReportPrivateMessage();
   const remove = useDeletePrivateMessage();
   const markRead = useMarkPrivateConversationRead();
   const messageQuery = usePrivateMessages(conversationId);
   const [messageBody, setMessageBody] = useState("");
   const [replyTo, setReplyTo] = useState(null);
   const [reactionMenuId, setReactionMenuId] = useState("");
+  const [reportMessageId, setReportMessageId] = useState("");
+  const [reportReason, setReportReason] = useState("");
+  const [messageActionError, setMessageActionError] = useState("");
+  const [messageActionNotice, setMessageActionNotice] = useState("");
   const [composerError, setComposerError] = useState("");
   const [notice, setNotice] = useState("");
   const [tab, setTab] = useState(searchParams.get("tab") === "requests" ? "requests" : "inbox");
@@ -74,6 +80,10 @@ export default function MessagesPage() {
   useEffect(() => {
     setReplyTo(null);
     setReactionMenuId("");
+    setReportMessageId("");
+    setReportReason("");
+    setMessageActionError("");
+    setMessageActionNotice("");
   }, [conversationId]);
 
   const submitRequest = async (event) => {
@@ -117,6 +127,20 @@ export default function MessagesPage() {
       setReactionMenuId("");
     } catch (error) {
       setComposerError(error?.message || "That reaction could not be saved.");
+    }
+  };
+
+  const submitMessageReport = async (event, messageId) => {
+    event.preventDefault();
+    setMessageActionError("");
+    setMessageActionNotice("");
+    try {
+      await report.mutateAsync({ messageId, reason: reportReason.trim() });
+      setReportReason("");
+      setReportMessageId("");
+      setMessageActionNotice("Report sent privately to the RUNSecrets safety team.");
+    } catch (error) {
+      setMessageActionError(error?.message || "That message could not be reported.");
     }
   };
 
@@ -167,7 +191,7 @@ export default function MessagesPage() {
                 onClick={() => document.getElementById(`private-message-${item.reply_to_id}`)?.scrollIntoView({ behavior: "smooth", block: "center" })}
                 aria-label="Jump to the message this reply refers to">
                 <strong>{replySender}</strong>
-                <span>{item.reply_to?.deleted_at ? "Message deleted" : item.reply_to?.body || "Original message"}</span>
+                <span>{item.reply_to?.deleted_at ? "Message deleted" : item.reply_to?.body || "Message unavailable."}</span>
               </button>}
               <p className={item.deleted_at ? "message-deleted" : "whitespace-pre-wrap break-words"}>{item.deleted_at ? "Message deleted" : item.body}</p>
               <div className="message-meta"><time dateTime={item.created_at}>{shortDate(item.created_at)}</time>{mine && !item.deleted_at && <button type="button" aria-label="Delete message" title="Delete for both students" disabled={remove.isPending} onClick={() => deleteMessage(item.id)}><FiTrash2/></button>}</div>
@@ -187,11 +211,28 @@ export default function MessagesPage() {
                     onClick={() => setReactionMenuId((current) => current === item.id ? "" : item.id)}>
                     <FiSmile aria-hidden="true"/> React
                   </button>
+                  {!mine && <button type="button" data-testid={`message-report-${item.id}`} aria-expanded={reportMessageId === item.id}
+                    onClick={() => {
+                      const opening = reportMessageId !== item.id;
+                      setReportMessageId(opening ? item.id : "");
+                      setReportReason("");
+                      setMessageActionError("");
+                      setMessageActionNotice("");
+                    }}>
+                    <FiFlag aria-hidden="true"/> Report
+                  </button>}
                 </div>
                 {reactionMenuId === item.id && <div role="group" aria-label="Choose a message reaction" className="message-reaction-picker">
                   {MESSAGE_REACTIONS.map((emoji) => <button type="button" key={emoji} data-message-reaction={item.id} data-emoji={emoji}
                     aria-label={`React ${emoji}`} disabled={react.isPending} onClick={() => toggleReaction(item.id, emoji)}>{emoji}</button>)}
                 </div>}
+                {reportMessageId === item.id && <form className="message-report-form" onSubmit={(event) => submitMessageReport(event, item.id)}>
+                  <label htmlFor={`report-message-${item.id}`}>What should the safety team know?</label>
+                  <textarea id={`report-message-${item.id}`} required maxLength={1000} rows={3} value={reportReason}
+                    onChange={(event) => setReportReason(event.target.value)} placeholder="Explain why this message is concerning."/>
+                  <div><button type="button" onClick={() => { setReportMessageId(""); setReportReason(""); }}>Cancel</button>
+                    <button type="submit" disabled={!reportReason.trim() || report.isPending}>{report.isPending ? "Sending…" : "Send report"}</button></div>
+                </form>}
               </>}
             </div>
           </article>;
@@ -204,6 +245,8 @@ export default function MessagesPage() {
             <span>{replyTo.body}</span></div>
           <button type="button" aria-label="Cancel reply" onClick={() => setReplyTo(null)}><FiX/></button>
         </div>}
+        {messageActionError && <p role="alert" className="messages-error">{messageActionError}</p>}
+        {messageActionNotice && <p role="status" className="messages-notice">{messageActionNotice}</p>}
         <label className="sr-only" htmlFor="private-message-draft">Write a private message</label>
         <textarea id="private-message-draft" value={messageBody} maxLength={4000} rows={2} onChange={(event) => setMessageBody(event.target.value)}
           placeholder="Write a private message…" className="field min-h-12 min-w-0 flex-1 resize-y px-3 py-2.5 text-sm"/>

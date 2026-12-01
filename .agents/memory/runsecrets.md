@@ -9,6 +9,12 @@ The user calls the website RUNSecrets. It is for students, with account creation
 
 **How to apply:** Preserve this product direction when interpreting the detailed requirements, and use Supabase rather than the imported MongoDB backend. Do not assume profile anonymity guarantees security or untraceability.
 
+The user has removed phone-number registration/login and SMS from RUNSecrets' requested feature scope.
+
+**Why:** The user explicitly asked to remove phone/SMS from the product.
+
+**How to apply:** Do not build phone-number auth, verification, or SMS settings/delivery unless the user changes this scope. This does not change the requirement to test responsive layouts on phone-sized screens or to keep registered email/phone data private if any exists.
+
 Public anonymous handles should be short and readable, not an alias followed by the full account UUID.
 
 **Why:** The user rejected the long UUID-based tags as absurd.
@@ -19,7 +25,7 @@ The user wants an original Gen Z visual design and the full supplied feature bri
 
 **Why:** The user rejected copied visual branding, then explicitly corrected a landing-style redesign that changed the familiar social experience too much.
 
-**How to apply:** Differentiate styling and branding, not the fundamental feed-first experience. Keep the familiar home feed and For you/Following interactions. Comments belong on dedicated post pages, not expanded inline in feeds. Use the user's [Twitter-clone screenshots](https://github.com/TheAlphamerc/flutter_twitter_clone/tree/master/screenshots) as the layout reference rather than guessing from memory. All 22 sections of the original uploaded brief are in scope, including polls, stories, full communities, student verification, safety/appeals and the separate secure admin application; screenshots do not narrow that scope. The user explicitly repeated that everything in the initial prompt must be implemented. Track unfinished capabilities honestly, and never substitute mock accounts or fake successful interactions for connected features.
+**How to apply:** Differentiate styling and branding, not the fundamental feed-first experience. Keep the familiar home feed and For you/Following interactions. Comments belong on dedicated post pages, not expanded inline in feeds. Use the user's [Twitter-clone screenshots](https://github.com/TheAlphamerc/flutter_twitter_clone/tree/master/screenshots) as the layout reference rather than guessing from memory. All 22 sections of the original uploaded brief remain in scope except phone-number authentication and SMS, which the user later removed; screenshots do not narrow the remaining scope. The user explicitly repeated that everything still in scope must be implemented. Track unfinished capabilities honestly, and never substitute mock accounts or fake successful interactions for connected features.
 
 Implement approved RUNSecrets feature work in the main workspace; do not hand it to a separate task agent.
 

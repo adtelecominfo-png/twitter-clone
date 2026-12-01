@@ -165,7 +165,11 @@ function Dashboard() {
               <span className="report-icon"><CircleAlert size={17} /></span>
               <span className="report-preview-copy">
                 <strong>{report.reason}</strong>
-                <small>{report.target_type === 'story' ? `Story by @${report.story_author_username ?? 'unknown'}` : report.post_author_username ? `Post by @${report.post_author_username}` : 'Reported post'} · {timeAgo(report.reported_at)}</small>
+                 <small>{report.target_type === 'message'
+                   ? `Private message by @${report.message_author_username ?? 'unknown'}`
+                   : report.target_type === 'story'
+                     ? `Story by @${report.story_author_username ?? 'unknown'}`
+                     : report.post_author_username ? `Post by @${report.post_author_username}` : 'Reported post'} · {timeAgo(report.reported_at)}</small>
               </span>
               <ChevronRight size={16} className="subtle-icon" />
             </Link>
@@ -175,7 +179,7 @@ function Dashboard() {
           <div className="privacy-icon"><LockSymbol /></div>
           <p className="eyebrow">BUILT FOR STUDENT PRIVACY</p>
           <h2>Review content, not identities.</h2>
-          <p>Staff tools show anonymous campus handles and reported content only. Sign-in emails and private messages are not available in this console.</p>
+           <p>Staff tools show anonymous campus handles and reported content only. Sign-in emails and unreported conversation history stay private.</p>
           <div className="privacy-rule"><Check size={16} /> MFA-gated by the database</div>
           <div className="privacy-rule"><Check size={16} /> Admin decisions leave an audit trail</div>
         </section>
@@ -258,12 +262,15 @@ function Reports({ role }: { role: AdminRole }) {
     setError('');
     setNotice('');
     try {
-      if (hide && (selected.post_id || selected.story_id)) {
-        await setContentVisibility(selected.story_id ? 'story' : 'post', selected.story_id || selected.post_id!, false, decisionReason.trim());
+      if (hide && (selected.post_id || selected.story_id || selected.message_id)) {
+        const kind = selected.target_type === 'message' ? 'message' : selected.story_id ? 'story' : 'post';
+        const contentId = selected.message_id || selected.story_id || selected.post_id!;
+        await setContentVisibility(kind, contentId, false, decisionReason.trim());
       }
       await resolveReport(selected.report_id, status, decisionReason.trim());
       setDecisionReason('');
-      setNotice(hide ? `${selected.story_id ? 'Story' : 'Post'} hidden and report resolved.` : status === 'dismissed' ? 'Report dismissed.' : 'Report marked resolved.');
+      const targetName = selected.target_type === 'message' ? 'Private message' : selected.story_id ? 'Story' : 'Post';
+      setNotice(hide ? `${targetName} hidden and report resolved.` : status === 'dismissed' ? 'Report dismissed.' : 'Report marked resolved.');
       await refresh();
     } catch (reason) {
       setError(errorMessage(reason));
@@ -272,14 +279,16 @@ function Reports({ role }: { role: AdminRole }) {
     }
   }
 
-  async function restorePost() {
-    if ((!selected?.post_id && !selected?.story_id) || decisionReason.trim().length < 5) return;
+  async function restoreReportedContent() {
+    if ((!selected?.post_id && !selected?.story_id && !selected?.message_id) || decisionReason.trim().length < 5) return;
     setBusy(true);
     setError('');
     try {
-      await setContentVisibility(selected.story_id ? 'story' : 'post', selected.story_id || selected.post_id!, true, decisionReason.trim());
+      const kind = selected.target_type === 'message' ? 'message' : selected.story_id ? 'story' : 'post';
+      const contentId = selected.message_id || selected.story_id || selected.post_id!;
+      await setContentVisibility(kind, contentId, true, decisionReason.trim());
       setDecisionReason('');
-      setNotice(`${selected.story_id ? 'Story' : 'Post'} restored.`);
+      setNotice(`${selected.target_type === 'message' ? 'Private message' : selected.story_id ? 'Story' : 'Post'} restored.`);
       await refresh();
     } catch (reason) {
       setError(errorMessage(reason));
@@ -325,7 +334,7 @@ function Reports({ role }: { role: AdminRole }) {
       <PageHeading
         eyebrow="TRUST & SAFETY"
         title="Report queue"
-        description="Review reported posts, add private staff notes, and record a reason for every decision."
+        description="Review reported posts, stories, and private messages; add staff notes and record a reason for every decision."
         action={<button className="button button-quiet" disabled={loading} onClick={() => void refresh()}><RefreshCw size={15} /> Refresh</button>}
       />
       <NoticeLine error={error} notice={notice} />
@@ -337,7 +346,7 @@ function Reports({ role }: { role: AdminRole }) {
         <span className="queue-count">{visibleReports.length} {filter === 'pending' ? 'open' : 'total'}</span>
       </div>
       <div className="reports-layout">
-        <section className="report-list" aria-label="Reported posts">
+        <section className="report-list" aria-label="Reported content">
           {loading && <LoadingRows />}
           {!loading && visibleReports.length === 0 && (
             <EmptyState Icon={ShieldCheck} title="No reports in this view" copy="Try the other filter or check again later." />
@@ -351,7 +360,11 @@ function Reports({ role }: { role: AdminRole }) {
               <span className={`case-status ${report.status}`}><span />{report.status}</span>
               <strong>{report.reason}</strong>
               <small>@{report.reporter_username ?? 'anonymous'} · {timeAgo(report.reported_at)}</small>
-          <span className="case-target">{report.target_type === 'story' ? `Story by @${report.story_author_username ?? 'unknown'}` : report.post_author_username ? `Post by @${report.post_author_username}` : 'Reported post'}</span>
+              <span className="case-target">{report.target_type === 'message'
+                ? `Private message by @${report.message_author_username ?? 'unknown'}`
+                : report.target_type === 'story'
+                  ? `Story by @${report.story_author_username ?? 'unknown'}`
+                  : report.post_author_username ? `Post by @${report.post_author_username}` : 'Reported post'}</span>
             </button>
           ))}
         </section>
@@ -361,18 +374,18 @@ function Reports({ role }: { role: AdminRole }) {
           ) : selected ? (
             <>
               <div className="detail-head">
-                 <div><p className="eyebrow">CASE DETAILS</p><h2>Reported {selected.target_type === 'story' ? 'story' : 'post'}</h2></div>
+                 <div><p className="eyebrow">CASE DETAILS</p><h2>Reported {selected.target_type === 'message' ? 'private message' : selected.target_type === 'story' ? 'story' : 'post'}</h2></div>
                 <span className={`case-status ${selected.status}`}><span />{selected.status}</span>
               </div>
               <div className="report-meta">
                 <div><small>Reported by</small><strong>@{selected.reporter_username ?? 'anonymous'}</strong></div>
-                <div><small>{selected.target_type === 'story' ? 'Story author' : 'Post author'}</small><strong>@{selected.story_id ? selected.story_author_username ?? 'unknown' : selected.post_author_username ?? 'unknown'}</strong></div>
+                <div><small>{selected.target_type === 'message' ? 'Message sender' : selected.target_type === 'story' ? 'Story author' : 'Post author'}</small><strong>{selected.target_type === 'message' ? `@${selected.message_author_username ?? 'unknown'}` : `@${selected.story_id ? selected.story_author_username ?? 'unknown' : selected.post_author_username ?? 'unknown'}`}</strong></div>
                 <div><small>Received</small><strong>{new Date(selected.reported_at).toLocaleString()}</strong></div>
               </div>
               <div className="reason-box"><span>REPORT REASON</span><p>{selected.reason}</p></div>
               <div className="reported-content">
-                <div className="content-head"><span>REPORTED CONTENT</span>{(selected.story_id ? selected.story_moderation_status : selected.post_moderation_status) && <span className={`visibility-pill ${selected.story_id ? selected.story_moderation_status : selected.post_moderation_status}`}>{selected.story_id ? selected.story_moderation_status : selected.post_moderation_status}</span>}</div>
-                {(selected.story_id ? selected.story_body || selected.story_caption : selected.post_body) ? <p>{selected.story_id ? selected.story_body || selected.story_caption : selected.post_body}</p> : <p className="muted-copy">This content is unavailable or was removed.</p>}
+                <div className="content-head"><span>REPORTED CONTENT</span>{(selected.target_type === 'message' ? selected.message_moderation_status : selected.story_id ? selected.story_moderation_status : selected.post_moderation_status) && <span className={`visibility-pill ${selected.target_type === 'message' ? selected.message_moderation_status : selected.story_id ? selected.story_moderation_status : selected.post_moderation_status}`}>{selected.target_type === 'message' ? selected.message_moderation_status : selected.story_id ? selected.story_moderation_status : selected.post_moderation_status}</span>}</div>
+                {(selected.target_type === 'message' ? selected.message_body : selected.story_id ? selected.story_body || selected.story_caption : selected.post_body) ? <p>{selected.target_type === 'message' ? selected.message_body : selected.story_id ? selected.story_body || selected.story_caption : selected.post_body}</p> : <p className="muted-copy">This content is unavailable or was removed.</p>}
                 {selected.story_id && selected.story_body && selected.story_caption && <p>{selected.story_caption}</p>}
                 {mediaPreview && selected.story_kind === 'video' ? <video className="report-media" src={mediaPreview} controls playsInline aria-label="Video attached to the reported story" /> : mediaPreview && <img className="report-media" src={mediaPreview} alt={`Media attached to the reported ${selected.story_id ? 'story' : 'post'}`} />}
               </div>
@@ -434,18 +447,18 @@ function Reports({ role }: { role: AdminRole }) {
                     <button className="button button-primary" disabled={busy || decisionReason.trim().length < 5} onClick={() => void decide('resolved')}>
                       <Check size={15} /> Resolve
                     </button>
-                    {role === 'admin' && (selected.post_id || selected.story_id) && (
+                    {role === 'admin' && (selected.post_id || selected.story_id || selected.message_id) && (
                       <button className="button button-danger" disabled={busy || decisionReason.trim().length < 5} onClick={() => void decide('resolved', true)}>
                         <Ban size={15} /> Hide & resolve
                       </button>
                     )}
                   </div>
                 </div>
-              ) : role === 'admin' && (selected.post_id || selected.story_id) && (selected.story_id ? selected.story_moderation_status : selected.post_moderation_status) === 'hidden' ? (
+              ) : role === 'admin' && (selected.post_id || selected.story_id || selected.message_id) && (selected.target_type === 'message' ? selected.message_moderation_status : selected.story_id ? selected.story_moderation_status : selected.post_moderation_status) === 'hidden' ? (
                 <div className="decision-section">
                   <label className="field-label" htmlFor="decision-reason">Reason to restore <span>required</span></label>
-                  <textarea id="decision-reason" className="text-input" rows={2} maxLength={1000} value={decisionReason} onChange={(event) => setDecisionReason(event.target.value)} placeholder={`Record why the ${selected.story_id ? 'story' : 'post'} is being restored…`} />
-                  <button className="button button-primary" disabled={busy || decisionReason.trim().length < 5} onClick={() => void restorePost()}><Check size={15} /> Restore {selected.story_id ? 'story' : 'post'}</button>
+                  <textarea id="decision-reason" className="text-input" rows={2} maxLength={1000} value={decisionReason} onChange={(event) => setDecisionReason(event.target.value)} placeholder={`Record why the ${selected.target_type === 'message' ? 'private message' : selected.story_id ? 'story' : 'post'} is being restored…`} />
+                  <button className="button button-primary" disabled={busy || decisionReason.trim().length < 5} onClick={() => void restoreReportedContent()}><Check size={15} /> Restore {selected.target_type === 'message' ? 'message' : selected.story_id ? 'story' : 'post'}</button>
                 </div>
               ) : null}
             </>

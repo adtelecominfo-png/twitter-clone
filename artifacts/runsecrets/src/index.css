@@ -568,6 +568,13 @@ body:has(input:focus, textarea:focus, select:focus) .floating-compose {
 .message-replying span { overflow: hidden; color: #aaa1b3; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .message-replying > button { display: grid; width: 36px; height: 36px; flex: 0 0 36px; place-items: center; border-radius: 50%; color: #c7bdd1; }
 .message-replying > button:hover { background: rgba(255,255,255,.08); }
+.message-report-form { display: grid; min-width: 0; gap: 7px; margin-top: 8px; border: 1px solid rgba(240,157,211,.15); border-radius: 12px; background: rgba(240,157,211,.035); padding: 9px; }
+.message-report-form label { color: #e9c6de; font-size: 9px; font-weight: 800; }
+.message-report-form textarea { width: 100%; min-width: 0; min-height: 62px; resize: vertical; border: 1px solid var(--line); border-radius: 10px; background: rgba(0,0,0,.18); padding: 8px; color: var(--ink); font-size: 10px; line-height: 1.5; }
+.message-report-form > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.message-report-form button { display: inline-flex; min-height: 36px; align-items: center; justify-content: center; border-radius: 999px; padding: 0 11px; color: #bfb4c6; font-size: 9px; font-weight: 800; }
+.message-report-form button[type="submit"] { background: #f09dd3; color: #281a26; }
+.message-report-form button:disabled { opacity: .5; }
 .message-composer { display: flex; min-width: 0; flex-wrap: wrap; align-items: flex-end; gap: 9px; border-top: 1px solid var(--line); background: #100f15; padding: 13px 16px 18px; }
 .message-composer textarea { max-height: 180px; }
 .message-composer .messages-error { width: 100%; margin: 0; }

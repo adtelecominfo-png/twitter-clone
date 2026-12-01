@@ -91,6 +91,7 @@ export default function Shell({ children }) {
   const location = useLocation();
   const [composeOpen, setComposeOpen] = useState(false);
   const [quotePost, setQuotePost] = useState(null);
+  const isPrivateThread = /^\/messages\/[^/]+\/?$/.test(location.pathname);
   const communitySlug = location.pathname.match(/^\/communities\/([^/]+)\/?$/)?.[1];
   const activeCommunity = useCommunityBySlug(communitySlug);
   const nextPath = `${location.pathname}${location.search}${location.hash}`;
@@ -160,14 +161,14 @@ export default function Shell({ children }) {
         </div>
       </details>
     </nav>
-    <button type="button" className="floating-compose" aria-label="Create post" onClick={() => {
+    {!isPrivateThread && <button type="button" className="floating-compose" aria-label="Create post" onClick={() => {
       if (!profile) {
         navigate(`/login?next=${encodeURIComponent(nextPath)}`);
         return;
       }
       setQuotePost(null);
       setComposeOpen(true);
-    }}><FiPlus aria-hidden="true" size={25}/></button>
+    }}><FiPlus aria-hidden="true" size={25}/></button>}
     {profile && <ComposeDialog
       open={composeOpen}
       quotePost={quotePost}
