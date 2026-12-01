@@ -1,5 +1,6 @@
+import { useEffect } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { useSession } from "./hooks/runsecrets";
+import { useAccountPreferences, useSession } from "./hooks/runsecrets";
 import Shell from "./components/runsecrets/Shell";
 import PostPage from "./pages/runsecrets/PostPage";
 import HomePage from "./pages/home/HomePage";
@@ -14,6 +15,11 @@ import {
   SafetyPage,
   SettingsPage,
 } from "./pages/runsecrets/Pages";
+import {
+  AccessibilitySettingsPage,
+  NotificationSettingsPage,
+  PrivacySettingsPage,
+} from "./pages/settings/SettingsPreferences";
 
 function LoadingScreen() {
   return <div className="app-shell grid min-h-[100dvh] place-items-center px-6"><div className="w-full max-w-sm animate-pulse"><div className="mx-auto h-12 w-12 rounded-[17px] bg-[#b69aff]/15"/><div className="mx-auto mt-5 h-4 w-36 rounded-full bg-white/[.08]"/><div className="mx-auto mt-3 h-3 w-52 rounded-full bg-white/[.05]"/><div className="mt-10 h-24 rounded-[22px] bg-white/[.04]"/></div></div>;
@@ -34,6 +40,12 @@ function ShellRoute({ children, privatePage = false }) {
 
 function App() {
   const { loading } = useSession();
+  const { data: preferences } = useAccountPreferences();
+  useEffect(() => {
+    if (preferences) document.documentElement.dataset.reduceMotion = String(preferences.reduce_motion);
+    else delete document.documentElement.dataset.reduceMotion;
+    return () => { delete document.documentElement.dataset.reduceMotion; };
+  }, [preferences?.reduce_motion]);
   if (loading) return <LoadingScreen/>;
   return <Routes>
     <Route path="/login" element={<AuthPage kind="login"/>}/>
@@ -52,6 +64,9 @@ function App() {
     <Route path="/notifications" element={<ShellRoute privatePage><NotificationsPage/></ShellRoute>}/>
     <Route path="/profile/:username" element={<ShellRoute><ProfilePage/></ShellRoute>}/>
     <Route path="/settings" element={<ShellRoute privatePage><SettingsPage/></ShellRoute>}/>
+    <Route path="/settings/privacy" element={<ShellRoute privatePage><PrivacySettingsPage/></ShellRoute>}/>
+    <Route path="/settings/notifications" element={<ShellRoute privatePage><NotificationSettingsPage/></ShellRoute>}/>
+    <Route path="/settings/accessibility" element={<ShellRoute privatePage><AccessibilitySettingsPage/></ShellRoute>}/>
     <Route path="/safety" element={<ShellRoute><SafetyPage/></ShellRoute>}/>
     <Route path="*" element={<Navigate to="/" replace/>}/>
   </Routes>;

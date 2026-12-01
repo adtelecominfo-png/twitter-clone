@@ -9,7 +9,9 @@ export async function captureResponsiveAudit(browser, { postId, otherPostId, use
   const reports = [];
   const routes = [
     ["home", "/"], ["post", `/post/${postId}`], ["profile", `/profile/${username}`],
-    ["settings", "/settings"], ["explore", "/explore"], ["trending", "/trending"],
+    ["settings", "/settings"], ["privacy-settings", "/settings/privacy"],
+    ["notification-settings", "/settings/notifications"], ["accessibility-settings", "/settings/accessibility"],
+    ["explore", "/explore"], ["trending", "/trending"],
     ["confessions", "/confessions"], ["communities", "/communities"],
     ["bookmarks", "/bookmarks"], ["notifications", "/notifications"], ["safety", "/safety"],
   ];
@@ -104,6 +106,7 @@ export async function captureResponsiveAudit(browser, { postId, otherPostId, use
   await browser.evaluate("document.querySelector('input').focus();document.querySelector('input').scrollIntoView({block:'center'})");
   await sleep(600);
   assert(await browser.evaluate("(()=>{const r=document.activeElement.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&getComputedStyle(document.querySelector('.mobile-nav')).display==='none'})()"),"Focused short-screen field is obscured");
+  assert(await browser.evaluate("getComputedStyle(document.querySelector('.floating-compose')).opacity === '0'"),"Floating composer covers a focused settings field");
   const focus = await browser.send("Page.captureScreenshot", { format: "jpeg", quality: 70 });
   await writeFile(`${directory}/390-short-focused-settings.jpg`, Buffer.from(focus.data, "base64"));
   await browser.navigate("/");

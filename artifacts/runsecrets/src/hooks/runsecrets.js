@@ -10,7 +10,27 @@ import { getActivityScore } from "../lib/post-metrics";
 export { isSupabaseConfigured };
 const SessionContext = createContext(null);
 const publicProfile = "id,username,display_name,avatar_seed,bio,school,created_at";
-const postFields = `id,author_id,body,category,content_warning,media_url,created_at,author:profiles!posts_author_id_fkey(${publicProfile}),likes(user_id),bookmarks(user_id),reposts(user_id),comments(count)`;
+const postFields = `id,author_id,body,category,content_warning,media_url,media_path,created_at,author:profiles!posts_author_id_fkey(${publicProfile}),likes(user_id),bookmarks(user_id),reposts(user_id),comments(count)`;
+const accountPreferenceFields = "private_account,show_sensitive_content,notify_likes,notify_comments,notify_follows,notify_reposts,reduce_motion";
+export const defaultAccountPreferences = Object.freeze({
+  private_account: false,
+  show_sensitive_content: false,
+  notify_likes: true,
+  notify_comments: true,
+  notify_follows: true,
+  notify_reposts: true,
+  reduce_motion: false,
+});
+
+async function resolvePostMedia(db, posts) {
+  return Promise.all(posts.map(async (post) => {
+    if (!post.media_path) return post;
+    const { data, error } = await db.storage.from("protected-post-media")
+      .createSignedUrl(post.media_path, 60 * 60);
+    if (error) throw new Error("A protected post image could not be opened.");
+    return { ...post, display_media_url: data.signedUrl };
+  }));
+}
 
 export function SessionProvider({ children }) {
   const [session, setSession] = useState(null);
@@ -194,7 +214,7 @@ export function useFeed({ mode = "latest", search = "", authorId = null, categor
       }
       const rows = unwrap(await query.order("created_at", { ascending: false }).limit(50));
       if (mode === "trending") rows.sort((a, b) => getActivityScore(b) - getActivityScore(a));
-      return rows;
+      return resolvePostMedia(db, rows);
     },
     retry: false,
     placeholderData: [],
@@ -213,21 +233,31 @@ export function useCreatePost() {
       if (body?.length > 2000) throw new Error("Keep your post within 2,000 characters.");
       const db = requireSupabase();
       let media_url = null;
+      let media_path = null;
       let uploadedPath = null;
+      let mediaBucket = "post-media";
       if (file) {
         const allowed = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" };
         if (!allowed[file.type]) throw new Error("Choose a JPG, PNG, WebP, or GIF image.");
         if (file.size > 5 * 1024 * 1024) throw new Error("Images must be smaller than 5 MB.");
         uploadedPath = `${userId}/${crypto.randomUUID()}.${allowed[file.type]}`;
-        unwrap(await db.storage.from("post-media").upload(uploadedPath, file, { contentType: file.type, upsert: false }));
-        media_url = db.storage.from("post-media").getPublicUrl(uploadedPath).data.publicUrl;
+        const { data: preference, error: preferenceError } = await db.from("account_preferences")
+          .select("private_account").eq("user_id", userId).maybeSingle();
+        if (preferenceError) throw new Error(preferenceError.message);
+        const privateAccount = Boolean(preference?.private_account);
+        mediaBucket = privateAccount ? "protected-post-media" : "post-media";
+        unwrap(await db.storage.from(mediaBucket).upload(uploadedPath, file, { contentType: file.type, upsert: false }));
+        if (privateAccount) media_path = uploadedPath;
+        else media_url = db.storage.from(mediaBucket).getPublicUrl(uploadedPath).data.publicUrl;
       }
       const result = await db.from("posts").insert({
         author_id: userId, body: body?.trim() || "", category,
-        content_warning: content_warning?.trim() || null, media_url,
+        content_warning: content_warning?.trim() || null, media_url, media_path,
       }).select("id").single();
       if (result.error) {
-        if (uploadedPath) await db.storage.from("post-media").remove([uploadedPath]);
+        if (uploadedPath) {
+          await db.storage.from(mediaBucket).remove([uploadedPath]);
+        }
         throw new Error(result.error.message);
       }
       return result.data;
@@ -241,7 +271,11 @@ export function usePost(postId) {
   return useQuery({
     queryKey: ["feed", "post", postId, user?.id],
     enabled: isSupabaseConfigured && Boolean(postId),
-    queryFn: async () => unwrap(await requireSupabase().from("posts").select(postFields).eq("id", postId).single()),
+    queryFn: async () => {
+      const db = requireSupabase();
+      const post = unwrap(await db.from("posts").select(postFields).eq("id", postId).single());
+      return (await resolvePostMedia(db, [post]))[0];
+    },
     retry: false,
   });
 }
@@ -331,13 +365,26 @@ export function useProfile(username) {
         if (profile && profile.username.split("_")[0] !== username.split("_")[0]) profile = null;
       }
       if (!profile) throw new Error("This profile could not be found.");
-      const [followers, following, ownFollow] = await Promise.all([
+      const [followers, following, ownFollow, privacy, followRequest] = await Promise.all([
         db.from("follows").select("*", { count: "exact", head: true }).eq("following_id", profile.id),
         db.from("follows").select("*", { count: "exact", head: true }).eq("follower_id", profile.id),
         user ? db.from("follows").select("following_id").eq("follower_id", user.id).eq("following_id", profile.id).maybeSingle() : Promise.resolve({ data: null }),
+        db.rpc("is_private_account", { target_profile_id: profile.id }),
+        user && user.id !== profile.id
+          ? db.from("follow_requests").select("id").eq("requester_id", user.id).eq("target_id", profile.id).maybeSingle()
+          : Promise.resolve({ data: null }),
       ]);
-      for (const result of [followers, following, ownFollow]) if (result.error) throw new Error(result.error.message);
-      return { ...profile, followers: followers.count || 0, following: following.count || 0, is_following: Boolean(ownFollow.data) };
+      for (const result of [followers, following, ownFollow, privacy, followRequest]) if (result.error) throw new Error(result.error.message);
+      const isPrivate = Boolean(privacy.data);
+      const canSeePrivateStats = !isPrivate || profile.id === user?.id || Boolean(ownFollow.data);
+      return {
+        ...profile,
+        followers: canSeePrivateStats ? (followers.count || 0) : null,
+        following: canSeePrivateStats ? (following.count || 0) : null,
+        is_following: Boolean(ownFollow.data),
+        is_private: isPrivate,
+        is_requested: Boolean(followRequest.data),
+      };
     },
     retry: false,
   });
@@ -347,10 +394,17 @@ export function useFollow() {
   const { user } = useSession();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async ({ profileId, following }) => {
+    mutationFn: async ({ profileId, following, privateAccount = false, requested = false }) => {
       const userId = requireUser(user);
       if (profileId === userId) throw new Error("You cannot follow yourself.");
       const db = requireSupabase();
+      if (requested && !following) {
+        return unwrap(await db.from("follow_requests").delete()
+          .eq("requester_id", userId).eq("target_id", profileId));
+      }
+      if (following && privateAccount) {
+        return unwrap(await db.from("follow_requests").insert({ requester_id: userId, target_id: profileId }));
+      }
       return unwrap(await (following
         ? db.from("follows").insert({ follower_id: userId, following_id: profileId })
         : db.from("follows").delete().eq("follower_id", userId).eq("following_id", profileId)));
@@ -358,6 +412,7 @@ export function useFollow() {
     onSuccess: () => {
       client.invalidateQueries({ queryKey: ["profile"] });
       client.invalidateQueries({ queryKey: ["feed"] });
+      client.invalidateQueries({ queryKey: ["people"] });
     },
   });
 }
@@ -376,6 +431,89 @@ export function useUpdateProfile() {
     },
     onSuccess: () => {
       client.invalidateQueries({ queryKey: ["own-profile"] });
+      client.invalidateQueries({ queryKey: ["profile"] });
+      client.invalidateQueries({ queryKey: ["feed"] });
+    },
+  });
+}
+
+export function useAccountPreferences() {
+  const { user } = useSession();
+  return useQuery({
+    queryKey: ["account-preferences", user?.id],
+    enabled: isSupabaseConfigured && Boolean(user),
+    queryFn: async () => {
+      const { data, error } = await requireSupabase().from("account_preferences")
+        .select(accountPreferenceFields).eq("user_id", user.id).maybeSingle();
+      if (error) throw new Error(error.message);
+      return { ...defaultAccountPreferences, ...data };
+    },
+    placeholderData: defaultAccountPreferences,
+    retry: false,
+    meta: { private: true },
+  });
+}
+
+export function useUpdateAccountPreferences() {
+  const { user } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (patch) => {
+      const userId = requireUser(user);
+      const allowed = Object.keys(defaultAccountPreferences);
+      const entries = Object.entries(patch || {});
+      if (!entries.length || entries.some(([key, value]) => !allowed.includes(key) || typeof value !== "boolean")) {
+        throw new Error("That preference could not be saved.");
+      }
+      const db = requireSupabase();
+      const values = Object.fromEntries(entries);
+      const existing = unwrap(await db.from("account_preferences")
+        .select("user_id").eq("user_id", userId).maybeSingle());
+      if (existing) {
+        return unwrap(await db.from("account_preferences").update(values)
+          .eq("user_id", userId).select(accountPreferenceFields).single());
+      }
+      const inserted = await db.from("account_preferences")
+        .insert({ user_id: userId, ...values }).select(accountPreferenceFields).single();
+      if (inserted.error?.code === "23505") {
+        return unwrap(await db.from("account_preferences").update(values)
+          .eq("user_id", userId).select(accountPreferenceFields).single());
+      }
+      return unwrap(inserted);
+    },
+    onSuccess: (data) => {
+      client.setQueryData(["account-preferences", user?.id], (previous) => ({
+        ...defaultAccountPreferences, ...previous, ...data,
+      }));
+      client.invalidateQueries({ queryKey: ["feed"] });
+      client.invalidateQueries({ queryKey: ["profile"] });
+      client.invalidateQueries({ queryKey: ["people"] });
+    },
+  });
+}
+
+export function useIncomingFollowRequests() {
+  const { user } = useSession();
+  return useQuery({
+    queryKey: ["follow-requests", user?.id],
+    enabled: isSupabaseConfigured && Boolean(user),
+    queryFn: async () => unwrap(await requireSupabase().from("follow_requests")
+      .select(`id,created_at,requester:profiles!follow_requests_requester_id_fkey(${publicProfile})`)
+      .eq("target_id", user.id).order("created_at", { ascending: false }).limit(100)),
+    placeholderData: [],
+    retry: false,
+    meta: { private: true },
+  });
+}
+
+export function useRespondToFollowRequest() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ requestId, accept }) => unwrap(await requireSupabase()
+      .rpc("respond_to_follow_request", { request_id: requestId, accept_request: accept })),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["follow-requests"] });
+      client.invalidateQueries({ queryKey: ["notifications"] });
       client.invalidateQueries({ queryKey: ["profile"] });
       client.invalidateQueries({ queryKey: ["feed"] });
     },

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { FiHeart, FiMessageCircle, FiRepeat, FiBookmark, FiMoreHorizontal, FiShare2, FiFlag, FiTrash2, FiChevronDown } from "react-icons/fi";
-import { usePostAction, useSession } from "../../hooks/runsecrets";
+import { useAccountPreferences, usePostAction, useSession } from "../../hooks/runsecrets";
 import Avatar from "./Avatar";
 import { getCommentCount } from "../../lib/post-metrics";
 
@@ -19,13 +19,15 @@ function ago(value) {
 
 export default function PostCard({ post, detail = false }) {
   const { profile } = useSession();
+  const { data: preferences } = useAccountPreferences();
   const action = usePostAction();
   const navigate = useNavigate();
   const [showMenu, setShowMenu] = useState(false);
   const [showReport, setShowReport] = useState(false);
   const [reportReason, setReportReason] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [showContent, setShowContent] = useState(!post.content_warning);
+  const [openedWarning, setOpenedWarning] = useState(false);
+  const showContent = !post.content_warning || preferences?.show_sensitive_content || openedWarning;
   const [notice, setNotice] = useState("");
   const [noticeError, setNoticeError] = useState(false);
   const author = post.author || {};
@@ -45,6 +47,7 @@ export default function PostCard({ post, detail = false }) {
   const ownPost = profile?.id === post.author_id;
   const commentCount = getCommentCount(post);
   const imageAlt = `Image posted by ${author.display_name || author.username || "a campus member"}`;
+  const imageUrl = post.display_media_url || post.media_url;
   return <article id={`post-${post.id}`} onClick={(event) => { if (!detail && !event.target.closest("a,button,input,textarea,select,label,[role=dialog]")) navigate(`/post/${post.id}`); }} className={`post-row relative min-w-0 border-b border-white/[.07] px-4 py-5 transition-colors hover:bg-white/[.012] sm:px-6 ${detail ? "post-detail" : "cursor-pointer"}`}>
     <div className={detail ? "post-detail-layout" : "flex gap-3"}>
       <Link to={author.username ? `/profile/${author.username}` : "/explore"} aria-label={`View ${author.display_name || author.username || "member"}'s profile`}><Avatar profile={author}/></Link>
@@ -62,8 +65,8 @@ export default function PostCard({ post, detail = false }) {
            {post.category && post.category !== "post" && <span className="rounded-full bg-[#b69aff]/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[.1em] text-[#c7b2f0]">{post.category}</span>}
            {post.content_warning && <span className="rounded-full bg-[#f09dd3]/10 px-2.5 py-1 text-[10px] font-bold text-[#efafd7]">content note</span>}
          </div>}
-        {post.content_warning && !showContent ? <button onClick={() => setShowContent(true)} className="warning-box mt-3 flex w-full items-center justify-between gap-2 rounded-2xl px-4 py-3 text-left text-sm text-[#efb0d7]"><span className="min-w-0 break-words">{post.content_warning}. Open anyway?</span><FiChevronDown className="shrink-0"/></button> : <Link to={`/post/${post.id}`} className="mt-3 block"><p className="whitespace-pre-wrap break-words text-[14px] leading-[1.75] text-[#e7e1ed]">{post.body}</p></Link>}
-        {post.media_url && showContent && <Link to={`/post/${post.id}`} className="mt-3 block"><img src={post.media_url} alt={imageAlt} loading="lazy" className="max-h-[420px] w-full rounded-[20px] border border-white/[.06] object-cover"/></Link>}
+          {post.content_warning && !showContent ? <button onClick={() => setOpenedWarning(true)} className="warning-box mt-3 flex w-full items-center justify-between gap-2 rounded-2xl px-4 py-3 text-left text-sm text-[#efb0d7]"><span className="min-w-0 break-words">{post.content_warning}. Open anyway?</span><FiChevronDown className="shrink-0"/></button> : <Link to={`/post/${post.id}`} className="mt-3 block"><p className="whitespace-pre-wrap break-words text-[14px] leading-[1.75] text-[#e7e1ed]">{post.body}</p></Link>}
+         {imageUrl && showContent && <Link to={`/post/${post.id}`} className="mt-3 block"><img src={imageUrl} alt={imageAlt} loading="lazy" className="max-h-[420px] w-full rounded-[20px] border border-white/[.06] object-cover"/></Link>}
          {detail && <p className="post-detail-date">{new Date(post.created_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</p>}
          {detail && <div className="post-detail-totals"><span><b>{countLabel.format(commentCount)}</b> replies</span><span><b>{countLabel.format(post.reposts?.length || 0)}</b> reposts</span><span><b>{countLabel.format(post.likes?.length || 0)}</b> likes</span></div>}
          <div className="post-actions mt-4 flex max-w-[460px] items-center justify-between text-[#90889d]">

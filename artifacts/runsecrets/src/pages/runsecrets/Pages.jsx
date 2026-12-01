@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { FiArrowLeft, FiArrowUpRight, FiLock, FiSearch, FiSettings, FiShield, FiUsers, FiZap } from "react-icons/fi";
+import { FiArrowLeft, FiArrowUpRight, FiBell, FiLock, FiSearch, FiSettings, FiShield, FiUsers, FiZap } from "react-icons/fi";
 import { useAuthActions, useCommunities, useCommunityMembership, useFeed, useFollow, useNotifications, usePeople, useProfile, useReadNotifications, useSession, useUpdateProfile } from "../../hooks/runsecrets";
 import useBackendStatus from "../../hooks/useBackendStatus";
 import Avatar from "../../components/runsecrets/Avatar";
@@ -11,6 +11,7 @@ import PasswordInput from "../../components/common/PasswordInput";
 import { safeNextPath } from "../../lib/auth-navigation";
 import { useAuthProviders } from "../../hooks/runsecrets";
 import { FcGoogle } from "react-icons/fc";
+import { SettingsNavigation } from "../settings/SettingsPreferences";
 
 const pageTop = "reference-page-header";
 const fieldClass = "field px-4 py-3 text-sm";
@@ -60,14 +61,14 @@ export function ProfilePage() {
   const own = viewer?.id === person.id;
   return <><section className="profile-cover" aria-label="Profile banner"><Link to="/" className="profile-cover-back" aria-label="Back to home"><FiArrowLeft/></Link></section><section className="profile-intro">
    <div className="profile-header-row flex items-start justify-between gap-4"><div className="flex min-w-0 items-start gap-4"><div className="profile-avatar-wrap"><Avatar profile={person} size="lg"/></div><div className="profile-identity"><h1 className="font-display text-xl font-extrabold tracking-[-.04em]">{person.display_name || person.username}</h1><p className="profile-full-handle">@{person.username}</p></div></div>
-    {own ? <Link to="/settings" className="profile-edit-pill">Edit profile</Link> : <button disabled={follow.isPending} onClick={async () => { if (!viewer) { navigate("/login"); return; } setFollowMessage(""); try { await follow.mutateAsync({ profileId: person.id, following: !person.is_following }); } catch (err) { setFollowMessage(err.message || "Could not update your orbit."); } }} className={`pill-button rounded-full px-4 py-2.5 text-xs font-extrabold ${person.is_following ? "border border-white/10 bg-white/[.05] text-[#d5cedd]" : "bg-[#c7f36b] text-[#1b2011]"}`}>{follow.isPending ? "One sec…" : person.is_following ? "Following" : "Follow"}</button>}
+    {own ? <Link to="/settings" className="profile-edit-pill">Edit profile</Link> : <button disabled={follow.isPending} onClick={async () => { if (!viewer) { navigate("/login"); return; } setFollowMessage(""); try { await follow.mutateAsync({ profileId: person.id, following: !(person.is_following || person.is_requested), privateAccount: person.is_private, requested: person.is_requested }); } catch (err) { setFollowMessage(err.message || "Could not update your orbit."); } }} className={`pill-button rounded-full px-4 py-2.5 text-xs font-extrabold ${person.is_following ? "border border-white/10 bg-white/[.05] text-[#d5cedd]" : "bg-[#c7f36b] text-[#1b2011]"}`}>{follow.isPending ? "One sec…" : person.is_following ? "Following" : person.is_requested ? "Requested" : person.is_private ? "Request follow" : "Follow"}</button>}
   </div>
   {person.bio && <p className="mt-4 max-w-xl text-sm leading-6 text-[#d3ccd9]">{person.bio}</p>}
   {person.school && <p className="mt-2 text-xs text-[#938c9d]">{person.school}</p>}
   {person.created_at && <p className="profile-joined">Joined {new Date(person.created_at).toLocaleDateString(undefined, { month: "long", year: "numeric" })}</p>}
-  <div className="profile-counts"><span><b>{person.followers ?? 0}</b> followers</span><span><b>{person.following ?? 0}</b> following</span></div>
+   <div className="profile-counts">{person.followers === null ? <span>Followers hidden</span> : <span><b>{person.followers}</b> followers</span>}{person.following === null ? <span>Following hidden</span> : <span><b>{person.following}</b> following</span>}</div>
   {followMessage && <p role="alert" className="mt-3 text-xs text-[#ff9caa]">{followMessage}</p>}
-  <div className="mt-5 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.16em] text-[#c7f36b]"><span className="h-1.5 w-1.5 rounded-full bg-[#c7f36b]"/> Public corner · no email shown</div>
+   <div className="mt-5 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.16em] text-[#c7f36b]"><span className="h-1.5 w-1.5 rounded-full bg-[#c7f36b]"/> {person.is_private ? "Protected corner · approved followers only" : "Public corner · no email shown"}</div>
    </section><div className="profile-timeline-label">Posts</div><Feed mode="latest" authorId={person.id} showHeader={false}/></>;
 }
 function ProfileSkeleton() { return <div className="animate-pulse p-7"><div className="h-8 w-36 rounded bg-white/[.06]"/><div className="mt-7 h-20 rounded-2xl bg-white/[.06]"/><div className="mt-5 h-32 rounded-2xl bg-white/[.04]"/></div>; }
@@ -97,10 +98,10 @@ export function NotificationsPage() {
      {isLoading && <div aria-label="Loading notifications" className="animate-pulse space-y-4 p-6">{[0,1,2].map((n) => <div key={n} className="h-16 border-b border-white/[.06] bg-white/[.025]"/>)}</div>}
     {error && <div className="p-7 text-sm text-[#ff9caa]">Pings aren’t loading. <button onClick={() => refetch()} className="font-bold underline">Try again</button></div>}
      {!isLoading && !error && !notifications?.length && <div className="notification-empty"><h2 className="font-display">No notifications yet</h2><p>When someone interacts with your corner, you’ll see it here.</p></div>}
-    {(notifications || []).map((item) => <Link key={item.id} to={item.post_id ? `/post/${item.post_id}` : item.actor?.username ? `/profile/${item.actor.username}` : "/"} className={`flex min-w-0 items-center gap-3 border-b border-white/[.06] px-5 py-4 hover:bg-white/[.025] sm:px-6 ${item.read ? "" : "bg-[#b69aff]/[.035]"}`}><Avatar profile={item.actor} size="sm"/><p className="min-w-0 flex-1 break-words text-sm leading-6"><b className="break-all">{item.actor?.display_name || item.actor?.username || "Someone"}</b> {notificationText(item.kind)}</p><small className="shrink-0 text-[10px] text-[#81798d]">{new Date(item.created_at).toLocaleDateString()}</small>{!item.read && <span aria-label="Unread" className="h-2 w-2 shrink-0 rounded-full bg-[#c7f36b]"/>}</Link>)}
+     {(notifications || []).map((item) => <Link key={item.id} to={item.kind === "follow_request" ? "/settings/privacy" : item.post_id ? `/post/${item.post_id}` : item.actor?.username ? `/profile/${item.actor.username}` : "/"} className={`flex min-w-0 items-center gap-3 border-b border-white/[.06] px-5 py-4 hover:bg-white/[.025] sm:px-6 ${item.read ? "" : "bg-[#b69aff]/[.035]"}`}><Avatar profile={item.actor} size="sm"/><p className="min-w-0 flex-1 break-words text-sm leading-6"><b className="break-all">{item.actor?.display_name || item.actor?.username || "Someone"}</b> {notificationText(item.kind)}</p><small className="shrink-0 text-[10px] text-[#81798d]">{new Date(item.created_at).toLocaleDateString()}</small>{!item.read && <span aria-label="Unread" className="h-2 w-2 shrink-0 rounded-full bg-[#c7f36b]"/>}</Link>)}
   </>;
 }
-function notificationText(kind) { return ({ like: "liked one of your thoughts.", comment: "left you a reply.", follow: "found your corner.", repost: "passed your thought along." })[kind] || "stopped by your corner."; }
+function notificationText(kind) { return ({ like: "liked one of your thoughts.", comment: "left you a reply.", follow: "found your corner.", follow_request: "requested to follow your private corner.", follow_accepted: "approved your follow request.", repost: "passed your thought along." })[kind] || "stopped by your corner."; }
 
 export function SettingsPage() {
   const { profile, refresh, signOut } = useSession();
@@ -117,7 +118,13 @@ export function SettingsPage() {
   const save = async (event) => { event.preventDefault(); setNotice(""); setNoticeError(false); try { await updateProfile.mutateAsync(form); await refresh(); setNotice("Your corner is updated."); } catch (error) { setNoticeError(true); setNotice(error.message || "Could not save your profile."); } };
   const updatePass = async (event) => { event.preventDefault(); setNotice(""); setNoticeError(false); setPasswordPending(true); try { await auth.updatePassword(password); setPassword(""); setNotice("Password updated."); } catch (error) { setNoticeError(true); setNotice(error.message || "Could not update password."); } finally { setPasswordPending(false); } };
   const logout = async () => { setSigningOut(true); try { await signOut(); navigate("/"); } catch { setNoticeError(true); setNotice("Could not sign out right now."); setSigningOut(false); } };
-  return <><header className={pageTop}><h1 className="font-display">Settings</h1></header>
+  return <><header className={pageTop}><h1 className="font-display">Settings</h1><p className="settings-page-subtitle">Make this corner work for you.</p></header>
+      <SettingsNavigation active="/settings"/>
+      <section className="settings-shortcuts" aria-label="More settings">
+        <Link to="/settings/privacy"><FiShield/><span><b>Privacy & safety</b><small>Protected posts and follow requests</small></span><FiArrowUpRight/></Link>
+        <Link to="/settings/notifications"><FiBell/><span><b>Notifications</b><small>Choose which activity reaches you</small></span><FiArrowUpRight/></Link>
+        <Link to="/settings/accessibility"><FiLock/><span><b>Accessibility</b><small>Motion and comfort preferences</small></span><FiArrowUpRight/></Link>
+      </section>
      <form onSubmit={save} className="settings-section space-y-4 border-b border-white/[.07] px-5 py-6 sm:px-7"><h2 className="settings-section-title">Account</h2><div className="settings-identity flex gap-3"><Avatar profile={profile}/><div className="settings-identity-copy"><p className="settings-identity-handle text-sm font-bold">{profile?.username ? `@${profile.username}` : "Your handle"}</p><p className="mt-1 text-xs leading-5 text-[#898293]">Your public handle stays separate from your email.</p></div></div>
       <label className="block text-xs font-bold text-[#c5bdce]">Display name<input required className={`${fieldClass} mt-2`} maxLength={40} value={form.display_name} onChange={(e) => setForm({ ...form, display_name: e.target.value })} placeholder="What should people call you?"/></label>
       <label className="block text-xs font-bold text-[#c5bdce]">A little about you<textarea className={`${fieldClass} mt-2 min-h-24 resize-y`} maxLength={180} value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} placeholder="A sentence, an interest, a mood…"/></label>

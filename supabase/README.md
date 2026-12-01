@@ -56,17 +56,19 @@ The comment-thread migration adds direct parent links and server-maintained repl
 - Public profiles contain a generated alias, username, avatar seed, bio, school label, and join date.
 - Identities are created by a database trigger, not accepted from a signup form.
 - Account creation does **not** prove student status or school membership. The school field is self-reported.
-- All posts, comments, profiles, community membership, likes, and reposts in this initial schema are public. Posts are not encrypted private messages.
+- Open-account posts, comments, profiles, community membership, likes, and reposts are public. Protected-account content is visible only to approved followers. Posts are not encrypted private messages.
 - Bookmarks are readable only by their owner. Notifications are readable only by their recipient.
 - Reports are readable by their author and provisioned moderators. Normal users cannot grant themselves moderator status.
-- The public `post-media` bucket is for public post images only, not private conversations or confidential evidence.
+- Open accounts use the public `post-media` bucket. Protected accounts use the separate `protected-post-media` bucket; Storage policies allow only the owner and approved followers to create signed image links. Turning an account private does not revoke previously shared public image URLs or copies.
 - Row Level Security and column-specific privileges enforce ownership independently of the interface.
 - The email-address check and hourly posting limits are basic safeguards, not a complete automated moderation service.
 
 ## Current implementation scope
 
-This foundation implements email sign-in, signup with generated identities, email-confirmation flow, password recovery, public feed and profiles, posts with image uploads and content warnings, likes, replies, reposts, private bookmarks, following, search, in-app notifications, community membership, and public profile settings.
+The app implements email sign-in, signup with generated identities, email-confirmation flow, password recovery, public feed and profiles, posts with image uploads and content warnings, likes, replies, reposts, private bookmarks, following, search, in-app notifications, community membership, profile settings, protected accounts with follow requests, protected post images, notification preferences, and reduced-motion/accessibility preferences.
 
-The full product brief also calls for features that are **not implemented yet**: phone/SMS authentication, verified student eligibility, polls, video/voice uploads, quote reposts, threaded/editable replies, controlled identity changes, story publishing and expiry, private and community-specific feeds, private messaging, block/mute controls, advanced audience controls, comprehensive content moderation and appeals, push notifications, account deletion and active-session management, and a separate secured admin application with MFA.
+The account privacy migration adds `account_preferences`, `follow_requests`, private profile/post policies, and protected media storage. Apply it in timestamp order after the existing short-handle migration.
+
+The full product brief still calls for features that are **not implemented yet**: phone/SMS authentication, verified student eligibility, polls, video/voice uploads, quote reposts, editable replies, controlled identity changes, story publishing and expiry, private and community-specific feeds, private messaging, block/mute controls, advanced audience controls, comprehensive content moderation and appeals, push notifications, account deletion and active-session management, expanded settings/help/legal pages, and a separate secured admin application with MFA.
 
 Do not advertise those features as available or treat this foundation as production-ready until those flows and live access-control tests have been completed.

@@ -21,6 +21,12 @@ The user wants an original Gen Z visual design and the full supplied feature bri
 
 **How to apply:** Differentiate styling and branding, not the fundamental feed-first experience. Keep the familiar home feed and For you/Following interactions. Comments belong on dedicated post pages, not expanded inline in feeds. Use the user's [Twitter-clone screenshots](https://github.com/TheAlphamerc/flutter_twitter_clone/tree/master/screenshots) as the layout reference rather than guessing from memory. All 22 sections of the original uploaded brief are in scope, including polls, stories, full communities, student verification, safety/appeals and the separate secure admin application; screenshots do not narrow that scope. The user explicitly repeated that everything in the initial prompt must be implemented. Track unfinished capabilities honestly, and never substitute mock accounts or fake successful interactions for connected features.
 
+Implement approved RUNSecrets feature work in the main workspace; do not hand it to a separate task agent.
+
+**Why:** The user explicitly said to build everything here and noted this is how they have always worked.
+
+**How to apply:** Keep implementation and verification in this Repl unless the user changes this instruction.
+
 Maintain RUNSecrets' existing colours while matching the screenshot layouts on the other pages. Keep the existing signup and sign-in design unchanged.
 
 **Why:** The user said "maintain our colour" and explicitly approved the current signup/sign-in design as "peak".

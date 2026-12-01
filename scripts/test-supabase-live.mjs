@@ -31,12 +31,13 @@ const admin = createClient(url, operatorKey, options);
 const guest = createClient(url, publicKey, options);
 const students = [];
 const uploads = [];
+const protectedUploads = [];
 const timers = [];
 let browser;
 let cleanupFailed = false;
 
 function checked(result, label) {
-  if (result.error) throw new Error(`${label} failed (${result.error.code || result.error.status || "service error"})`);
+  if (result.error) throw new Error(`${label} failed (${result.error.code || result.error.status || "service error"}): ${result.error.message}`);
   return result.data;
 }
 const pass = (label) => console.log(`PASS ${label}`);
@@ -93,7 +94,6 @@ try {
   await notification;
   checked(await b.client.from("comments").insert({ post_id: post.id, author_id: b.id, body: "Temporary reply verification" }), "Reply");
   checked(await b.client.from("reposts").insert({ post_id: post.id, user_id: b.id }), "Repost");
-  checked(await b.client.from("follows").insert({ follower_id: b.id, following_id: a.id }), "Follow");
   for (const student of students) checked(await student.client.from("bookmarks").insert({ post_id: post.id, user_id: student.id }), "Bookmark");
   const saved = checked(await a.client.from("bookmarks").select("user_id").eq("post_id", post.id), "Read own bookmarks");
   assert(saved.length === 1 && saved[0].user_id === a.id, "Another student's bookmarks were visible");
@@ -105,12 +105,50 @@ try {
   assert.equal(checked(await b.client.from("notifications").select("id").eq("post_id", post.id), "Notification isolation").length, 0);
   pass("likes, replies, reposts, follows, private bookmarks/reports/notifications and realtime delivery");
 
-  const image = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZQmcAAAAASUVORK5CYII=", "base64");
+  checked(await a.client.from("account_preferences").insert({
+    user_id: a.id, private_account: true,
+  }), "Protect account");
+  assert.equal(checked(await b.client.from("account_preferences").select("user_id").eq("user_id", a.id), "Foreign preference access").length, 0);
+  assert.equal(checked(await b.client.from("posts").select("id").eq("author_id", a.id), "Unapproved protected feed").length, 0);
+  assert.equal(checked(await guest.from("posts").select("id").eq("author_id", a.id), "Guest protected feed").length, 0);
+  assert.equal(checked(await b.client.from("follows").select("follower_id").eq("following_id", a.id), "Hidden protected followers").length, 0);
+  assert.equal(checked(await guest.from("follows").select("follower_id").eq("following_id", a.id), "Guest protected followers").length, 0);
+  assert.equal(checked(await guest.rpc("is_private_account", { target_profile_id: a.id }), "Public privacy status"), true);
+  const privateMediaPath = `${a.id}/${randomUUID()}.png`;
+  protectedUploads.push(privateMediaPath);
+  const privateImage = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZQmcAAAAASUVORK5CYII=", "base64");
+  checked(await a.client.storage.from("protected-post-media").upload(privateMediaPath, privateImage, { contentType: "image/png" }), "Upload protected media");
+  const privatePost = checked(await a.client.from("posts").insert({
+    author_id: a.id, body: "Temporary private media test.", media_path: privateMediaPath,
+  }).select("id").single(), "Publish protected media post");
+  assert.equal(checked(await b.client.from("posts").select("id").eq("id", privatePost.id), "Unapproved private post").length, 0);
+  assert.equal(checked(await b.client.from("comments").select("id").eq("post_id", privatePost.id), "Unapproved private replies").length, 0);
+  assert((await b.client.from("follows").insert({ follower_id: b.id, following_id: a.id })).error,
+    "A student directly followed a protected account without approval");
+  assert((await b.client.from("likes").insert({ post_id: privatePost.id, user_id: b.id })).error,
+    "A student interacted with a protected post without approval");
+  assert((await b.client.from("comments").insert({ post_id: privatePost.id, author_id: b.id, body: "Unauthorized reply" })).error,
+    "A student replied to a protected post without approval");
+  assert((await b.client.from("reposts").insert({ post_id: privatePost.id, user_id: b.id })).error,
+    "A student reposted protected content without approval");
+  assert((await b.client.from("bookmarks").insert({ post_id: privatePost.id, user_id: b.id })).error,
+    "A student saved a protected post without approval");
+  assert((await b.client.storage.from("protected-post-media").createSignedUrl(privateMediaPath, 60)).error,
+    "An unapproved student could sign protected media");
+  const request = checked(await b.client.from("follow_requests")
+    .insert({ requester_id: b.id, target_id: a.id }).select("id").single(), "Create follow request");
+  assert.equal(checked(await a.client.from("follow_requests").select("id").eq("id", request.id), "Read incoming request").length, 1);
+  assert.equal(checked(await a.client.from("notifications").select("id").eq("kind", "follow_request"), "Follow-request notification").length, 1);
+  assert((await b.client.rpc("respond_to_follow_request", { request_id: request.id, accept_request: true })).error,
+    "Requester could approve their own follow request");
+  pass("protected posts and media stay hidden until the account owner approves a follow");
+
+  const image = privateImage;
   const ownPath = `${a.id}/${randomUUID()}.png`;
   const forbiddenPath = `${a.id}/${randomUUID()}.png`;
-  uploads.push(ownPath, forbiddenPath);
-  checked(await a.client.storage.from("post-media").upload(ownPath, image, { contentType: "image/png" }), "Own image upload");
-  assert((await b.client.storage.from("post-media").upload(forbiddenPath, image, { contentType: "image/png" })).error, "Another student could upload to a foreign folder");
+  protectedUploads.push(ownPath, forbiddenPath);
+  checked(await a.client.storage.from("protected-post-media").upload(ownPath, image, { contentType: "image/png" }), "Own protected image upload");
+  assert((await b.client.storage.from("protected-post-media").upload(forbiddenPath, image, { contentType: "image/png" })).error, "Another student could upload to a foreign folder");
   const circles = checked(await guest.from("communities").select("id").limit(1), "Read campus circles");
   assert(circles.length, "Initial circles were not created");
   checked(await a.client.from("community_members").insert({ community_id: circles[0].id, user_id: a.id }), "Join circle");
@@ -133,6 +171,20 @@ try {
   await browser.fill("input[type=password]", a.password);
   await browser.evaluate("document.querySelector('form').requestSubmit()");
   await browser.waitFor("location.pathname === '/' && document.querySelector('button[aria-label=\"Create post\"]') !== null", "signed-in feed");
+  await browser.navigate("/settings/privacy");
+  await browser.waitFor("document.querySelector('button[role=switch][aria-label=\"Protect my posts\"]') !== null", "protected account settings");
+  await browser.waitFor("document.querySelector('.follow-request-row') !== null", "incoming follow request");
+  await browser.evaluate("document.querySelector('.follow-request-action.approve').click()");
+  await browser.waitFor("document.querySelector('.follow-request-row') === null", "approved follow request");
+  assert.equal(checked(await b.client.from("follows").select("follower_id").eq("follower_id", b.id).eq("following_id", a.id), "Approved protected follow").length, 1);
+  const signedMedia = checked(await b.client.storage.from("protected-post-media").createSignedUrl(privateMediaPath, 60), "Approved follower protected media");
+  assert(signedMedia.signedUrl, "Approved follower did not receive a temporary protected-media URL");
+  await browser.evaluate("document.querySelector('button[role=switch][aria-label=\"Protect my posts\"]').click()");
+  await browser.waitFor("document.querySelector('button[role=switch][aria-label=\"Protect my posts\"]').getAttribute('aria-checked') === 'false'", "turn protection off");
+  assert.equal(checked(await a.client.from("account_preferences").select("private_account").eq("user_id", a.id).single(), "Privacy preference persistence").private_account, false);
+  await browser.evaluate("document.querySelector('button[role=switch][aria-label=\"Protect my posts\"]').click()");
+  await browser.waitFor("document.querySelector('button[role=switch][aria-label=\"Protect my posts\"]').getAttribute('aria-checked') === 'true'", "turn protection back on");
+  pass("settings UI approves follow requests and saves private-account changes");
   await checkComposeDialog(browser);
   const uiBody = `Temporary browser publishing verification ${randomUUID()}` +
     (process.env.RUN_RESPONSIVE_AUDIT ? "\n\nLong-link layout check: https://example.invalid/" + "long-unbroken-link-".repeat(12) : "");
@@ -179,6 +231,15 @@ try {
   await browser.evaluate("document.querySelector('[aria-label=\"Hide password\"]').click()");
   assert(await browser.evaluate("document.querySelector('input[autocomplete=\"new-password\"]').value === 'visibility-check-only'"), "Settings password toggle cleared its value");
   await browser.fill('input[autocomplete="new-password"]', "");
+  await browser.navigate("/settings/notifications");
+  await browser.waitFor("document.querySelector('button[role=switch][aria-label=\"Likes\"]') !== null", "notification preferences");
+  await browser.evaluate("document.querySelector('button[role=switch][aria-label=\"Likes\"]').click()");
+  await browser.waitFor("document.querySelector('button[role=switch][aria-label=\"Likes\"]').getAttribute('aria-checked') === 'false'", "disable like notifications");
+  const notificationsBeforeDisabledLike = checked(await a.client.from("notifications").select("id").eq("recipient_id", a.id).eq("kind", "like"), "Read like notifications").length;
+  checked(await b.client.from("likes").delete().eq("post_id", post.id).eq("user_id", b.id), "Remove initial like");
+  checked(await b.client.from("likes").insert({ post_id: post.id, user_id: b.id }), "Like with notifications disabled");
+  assert.equal(checked(await a.client.from("notifications").select("id").eq("recipient_id", a.id).eq("kind", "like"), "Verify disabled like notifications").length, notificationsBeforeDisabledLike);
+  pass("notification settings are saved and enforced by the database trigger");
   if (process.env.RUN_RESPONSIVE_AUDIT) {
     checked(await a.client.from("profiles").update({
       display_name: "TemporaryStudentName01234567890123456789",
@@ -199,7 +260,7 @@ try {
   await checkReferenceLayout(browser, {postId:uiPost.id,username:profiles.find(profile => profile.id === a.id).username});
   for (const width of [320, 390, 768, 1024, 1280, 1440]) {
     await browser.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width <= 680 });
-    for (const route of ["/", `/post/${uiPost.id}`, "/settings"]) {
+    for (const route of ["/", `/post/${uiPost.id}`, "/settings", "/settings/privacy", "/settings/notifications", "/settings/accessibility"]) {
       await browser.navigate(route);
       const fits = await browser.evaluate("document.documentElement.scrollWidth <= innerWidth");
       assert(fits, `Signed-in layout overflow at ${width}px`);
@@ -220,6 +281,10 @@ try {
   await Promise.all(students.map((student) => student.client.removeAllChannels()));
   if (uploads.length) {
     const result = await admin.storage.from("post-media").remove(uploads);
+    if (result.error) cleanupFailed = true;
+  }
+  if (protectedUploads.length) {
+    const result = await admin.storage.from("protected-post-media").remove(protectedUploads);
     if (result.error) cleanupFailed = true;
   }
   for (const student of students) {
