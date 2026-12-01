@@ -33,7 +33,7 @@ export default function PostReplies({ postId, totalCount }) {
     {comments.isLoading && <p role="status" className="p-6 text-sm text-[#91899c]">Loading replies…</p>}
     {comments.error && !rows.length && <div className="p-6"><p role="alert" className="text-sm text-[#ff9caa]">Replies could not be loaded.</p><button type="button" onClick={() => comments.isFetchNextPageError ? comments.fetchNextPage() : comments.refetch()} className="mt-3 min-h-11 text-sm font-bold text-[#c9adff]">Try again</button></div>}
     {comments.error && rows.length > 0 && <div className="px-4 py-3 sm:px-6"><p role="alert" className="text-xs text-[#ff9caa]">More replies could not be loaded.</p><button type="button" onClick={() => comments.isFetchNextPageError ? comments.fetchNextPage() : comments.refetch()} className="mt-2 min-h-11 text-xs font-bold text-[#c9adff]">Try again</button></div>}
-    {!comments.isLoading && !comments.error && !rows.length && <p className="p-6 text-sm text-[#91899c]">No replies yet. Start the conversation.</p>}
+    {!comments.isLoading && !comments.error && !rows.length && <p className="post-replies-empty p-6 text-sm text-[#91899c]">No replies yet. Start the conversation.</p>}
     {rows.map((comment) => <CommentThread key={comment.id} comment={comment} postId={postId} depth={0}/>)}
     {comments.hasNextPage && <div className="p-5 text-center"><button type="button" disabled={comments.isFetchingNextPage} onClick={() => comments.fetchNextPage()} className="min-h-11 rounded-full border border-[#c9adff]/20 px-5 py-2 text-sm font-bold text-[#c9adff] disabled:opacity-50">{comments.isFetchingNextPage ? "Loading…" : "Load more replies"}</button></div>}
   </section>;

@@ -21,7 +21,7 @@ export default function PostPage() {
     }, 100);
     return () => clearTimeout(timer);
   }, [hash, loadedPostId]);
-  return <section>
+  return <section className="post-thread-page">
      <header className="reference-page-header">
        <Link to="/" aria-label="Back" className="reference-back"><FiArrowLeft/></Link>
        <h1 className="font-display">Thread</h1>

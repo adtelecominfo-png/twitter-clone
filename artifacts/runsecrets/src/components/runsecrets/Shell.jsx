@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
-import { FiHome, FiCompass, FiTrendingUp, FiZap, FiUsers, FiBookmark, FiBell, FiUser, FiSettings, FiShield, FiPlus, FiRefreshCw, FiMoreHorizontal } from "react-icons/fi";
+import { FiHome, FiCompass, FiTrendingUp, FiZap, FiUsers, FiBookmark, FiBell, FiUser, FiSettings, FiShield, FiPlus, FiRefreshCw, FiMoreHorizontal, FiMessageCircle } from "react-icons/fi";
 import { useSession } from "../../hooks/runsecrets";
 import Brand from "./Brand";
 import Avatar from "./Avatar";
@@ -14,6 +14,7 @@ const links = [
   { to: "/communities", label: "Communities", icon: FiUsers },
   { to: "/bookmarks", label: "Bookmarks", icon: FiBookmark, private: true },
   { to: "/notifications", label: "Notifications", icon: FiBell, private: true },
+  { to: "/messages", label: "Messages", icon: FiMessageCircle, private: true },
 ];
 
 function NavItems({ mobile = false }) {
@@ -89,7 +90,18 @@ export default function Shell({ children }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [composeOpen, setComposeOpen] = useState(false);
+  const [quotePost, setQuotePost] = useState(null);
   const nextPath = `${location.pathname}${location.search}${location.hash}`;
+  useEffect(() => {
+    const quotedPost = location.state?.composeQuote;
+    if (!quotedPost) return;
+    if (profile) {
+      setQuotePost(quotedPost);
+      setComposeOpen(true);
+    }
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.key, location.pathname, location.state, navigate, profile]);
+  const closeComposer = () => { setComposeOpen(false); setQuotePost(null); };
   if (user && !profile && error) return <div className="app-shell"><div className="noise" aria-hidden="true"/><ProfileRecovery error={error} refresh={refresh} signOut={signOut}/></div>;
   return <div className="app-shell">
     <div className="noise" aria-hidden="true"/>
@@ -137,6 +149,7 @@ export default function Shell({ children }) {
           <NavLink to="/confessions" className={({ isActive }) => isActive ? "active" : ""} onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}><FiZap/>Confessions</NavLink>
           <NavLink to="/communities" className={({ isActive }) => isActive ? "active" : ""} onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}><FiUsers/>Communities</NavLink>
           <NavLink to="/bookmarks" className={({ isActive }) => isActive ? "active" : ""} onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}><FiBookmark/>Bookmarks</NavLink>
+          <NavLink to="/messages" className={({ isActive }) => isActive ? "active" : ""} onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}><FiMessageCircle/>Messages</NavLink>
           <NavLink to="/safety" className={({ isActive }) => isActive ? "active" : ""} onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}><FiShield/>Safety</NavLink>
           <NavLink to="/settings" className={({ isActive }) => isActive ? "active" : ""} onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}><FiSettings/>Settings</NavLink>
            {!profile && <NavLink to="/login" onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}>Log in</NavLink>}
@@ -150,8 +163,9 @@ export default function Shell({ children }) {
         navigate(`/login?next=${encodeURIComponent(nextPath)}`);
         return;
       }
+      setQuotePost(null);
       setComposeOpen(true);
     }}><FiPlus aria-hidden="true" size={25}/></button>
-    {profile && <ComposeDialog open={composeOpen} onClose={() => setComposeOpen(false)}/>}
+    {profile && <ComposeDialog open={composeOpen} quotePost={quotePost} onClose={closeComposer}/>}
   </div>;
 }

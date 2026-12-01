@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { FiArrowLeft, FiArrowUpRight, FiBell, FiLock, FiSearch, FiSettings, FiShield, FiUsers, FiZap } from "react-icons/fi";
-import { useAuthActions, useCommunities, useCommunityMembership, useFeed, useFollow, useNotifications, usePeople, useProfile, useReadNotifications, useSession, useUpdateProfile } from "../../hooks/runsecrets";
+import { FiArrowLeft, FiArrowUpRight, FiBell, FiLock, FiSearch, FiSettings, FiShield, FiUserX, FiUsers, FiVolumeX, FiZap, FiMessageCircle } from "react-icons/fi";
+import { useAuthActions, useCommunities, useCommunityMembership, useFeed, useFollow, useNotifications, usePeople, useProfile, useReadNotifications, useSession, useSetUserSafetyRelation, useUpdateProfile } from "../../hooks/runsecrets";
 import useBackendStatus from "../../hooks/useBackendStatus";
 import Avatar from "../../components/runsecrets/Avatar";
 import Brand from "../../components/runsecrets/Brand";
@@ -55,21 +55,55 @@ export function ProfilePage() {
   const navigate = useNavigate();
   const { data: person, isLoading, error } = useProfile(username);
   const follow = useFollow();
+  const block = useSetUserSafetyRelation("blocked");
+  const mute = useSetUserSafetyRelation("muted");
   const [followMessage, setFollowMessage] = useState("");
+  const [safetyMessage, setSafetyMessage] = useState("");
   if (isLoading) return <ProfileSkeleton/>;
   if (error || !person) return <div className="p-8"><h1 className="font-display text-2xl font-extrabold">Can’t find that corner.</h1><p className="mt-2 text-sm text-[#91899c]">This handle may have moved, or isn’t here yet.</p><Link className="mt-5 inline-block text-sm font-bold text-[#c9adff]" to="/explore">Back to exploring →</Link></div>;
   const own = viewer?.id === person.id;
+  const toggleBlock = async () => {
+    if (!viewer) { navigate("/login"); return; }
+    if (!window.confirm(`Block @${person.username}? This removes follow links and pending requests in both directions.`)) return;
+    setSafetyMessage("");
+    try {
+      await block.mutateAsync({ profileId: person.id, enabled: true });
+      navigate("/");
+    } catch (err) { setSafetyMessage(err?.message || "Could not update this block."); }
+  };
+  const toggleMute = async () => {
+    if (!viewer) { navigate("/login"); return; }
+    setSafetyMessage("");
+    try {
+      await mute.mutateAsync({ profileId: person.id, enabled: !person.is_muted });
+    } catch (err) { setSafetyMessage(err?.message || "Could not update this mute."); }
+  };
   return <><section className="profile-cover" aria-label="Profile banner"><Link to="/" className="profile-cover-back" aria-label="Back to home"><FiArrowLeft/></Link></section><section className="profile-intro">
    <div className="profile-header-row flex items-start justify-between gap-4"><div className="flex min-w-0 items-start gap-4"><div className="profile-avatar-wrap"><Avatar profile={person} size="lg"/></div><div className="profile-identity"><h1 className="font-display text-xl font-extrabold tracking-[-.04em]">{person.display_name || person.username}</h1><p className="profile-full-handle">@{person.username}</p></div></div>
-    {own ? <Link to="/settings" className="profile-edit-pill">Edit profile</Link> : <button disabled={follow.isPending} onClick={async () => { if (!viewer) { navigate("/login"); return; } setFollowMessage(""); try { await follow.mutateAsync({ profileId: person.id, following: !(person.is_following || person.is_requested), privateAccount: person.is_private, requested: person.is_requested }); } catch (err) { setFollowMessage(err.message || "Could not update your orbit."); } }} className={`pill-button rounded-full px-4 py-2.5 text-xs font-extrabold ${person.is_following ? "border border-white/10 bg-white/[.05] text-[#d5cedd]" : "bg-[#c7f36b] text-[#1b2011]"}`}>{follow.isPending ? "One sec…" : person.is_following ? "Following" : person.is_requested ? "Requested" : person.is_private ? "Request follow" : "Follow"}</button>}
+    {own ? <Link to="/settings" className="profile-edit-pill">Edit profile</Link>
+       : <div className="flex flex-wrap gap-2"><button type="button" data-testid="button-follow-profile" disabled={follow.isPending} onClick={async () => { if (!viewer) { navigate("/login"); return; } setFollowMessage(""); try { await follow.mutateAsync({ profileId: person.id, following: !(person.is_following || person.is_requested), privateAccount: person.is_private, requested: person.is_requested }); } catch (err) { setFollowMessage(err.message || "Could not update your orbit."); } }} className={`pill-button rounded-full px-4 py-2.5 text-xs font-extrabold ${person.is_following ? "border border-white/10 bg-white/[.05] text-[#d5cedd]" : "bg-[#c7f36b] text-[#1b2011]"}`}>{follow.isPending ? "One sec…" : person.is_following ? "Following" : person.is_requested ? "Requested" : person.is_private ? "Request follow" : "Follow"}</button>{viewer && (!person.is_private || person.is_following) && <Link to={`/messages?to=${encodeURIComponent(person.id)}`} className="pill-button inline-flex min-h-11 items-center gap-2 rounded-full border border-white/10 px-4 py-2.5 text-xs font-bold text-[#d5c9e7] hover:bg-white/[.05]"><FiMessageCircle/>Message</Link>}</div>}
   </div>
   {person.bio && <p className="mt-4 max-w-xl text-sm leading-6 text-[#d3ccd9]">{person.bio}</p>}
   {person.school && <p className="mt-2 text-xs text-[#938c9d]">{person.school}</p>}
   {person.created_at && <p className="profile-joined">Joined {new Date(person.created_at).toLocaleDateString(undefined, { month: "long", year: "numeric" })}</p>}
    <div className="profile-counts">{person.followers === null ? <span>Followers hidden</span> : <span><b>{person.followers}</b> followers</span>}{person.following === null ? <span>Following hidden</span> : <span><b>{person.following}</b> following</span>}</div>
   {followMessage && <p role="alert" className="mt-3 text-xs text-[#ff9caa]">{followMessage}</p>}
-   <div className="mt-5 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.16em] text-[#c7f36b]"><span className="h-1.5 w-1.5 rounded-full bg-[#c7f36b]"/> {person.is_private ? "Protected corner · approved followers only" : "Public corner · no email shown"}</div>
-   </section><div className="profile-timeline-label">Posts</div><Feed mode="latest" authorId={person.id} showHeader={false}/></>;
+    {safetyMessage && <p role="status" aria-live="polite" className="mt-3 text-xs text-[#ffabb7]">{safetyMessage}</p>}
+    {!own && <div className="mt-4 flex flex-wrap gap-2">
+      <button type="button" data-testid="button-toggle-mute-profile" disabled={mute.isPending} onClick={toggleMute}
+        className="pill-button inline-flex min-h-10 items-center gap-2 rounded-full border border-white/10 px-3 py-2 text-xs font-bold text-[#d5cedd] hover:bg-white/[.05] disabled:opacity-50">
+        <FiVolumeX aria-hidden="true"/>{mute.isPending ? "Saving…" : person.is_muted ? "Unmute" : "Mute"}
+      </button>
+      <button type="button" data-testid="button-block-profile" disabled={block.isPending} onClick={toggleBlock}
+        className="pill-button inline-flex min-h-10 items-center gap-2 rounded-full border border-[#ff9caa]/20 px-3 py-2 text-xs font-bold text-[#ffabb7] hover:bg-[#ff9caa]/[.06] disabled:opacity-50">
+        <FiUserX aria-hidden="true"/>{block.isPending ? "Saving…" : "Block"}
+      </button>
+    </div>}
+    <div className="mt-5 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.16em] text-[#c7f36b]"><span className="h-1.5 w-1.5 rounded-full bg-[#c7f36b]"/> {person.is_private ? "Protected corner · approved followers only" : "Public corner · no email shown"}</div>
+    </section>
+    {person.is_muted && <p className="px-5 py-4 text-xs text-[#b7abc9]" data-testid="status-muted-profile">You muted this account. Their posts and replies are hidden from your feed.</p>}
+    <div className="profile-timeline-label">Posts</div><Feed mode="latest" authorId={person.id} showHeader={false}/>
+    </>;
 }
 function ProfileSkeleton() { return <div className="animate-pulse p-7"><div className="h-8 w-36 rounded bg-white/[.06]"/><div className="mt-7 h-20 rounded-2xl bg-white/[.06]"/><div className="mt-5 h-32 rounded-2xl bg-white/[.04]"/></div>; }
 
@@ -98,10 +132,22 @@ export function NotificationsPage() {
      {isLoading && <div aria-label="Loading notifications" className="animate-pulse space-y-4 p-6">{[0,1,2].map((n) => <div key={n} className="h-16 border-b border-white/[.06] bg-white/[.025]"/>)}</div>}
     {error && <div className="p-7 text-sm text-[#ff9caa]">Pings aren’t loading. <button onClick={() => refetch()} className="font-bold underline">Try again</button></div>}
      {!isLoading && !error && !notifications?.length && <div className="notification-empty"><h2 className="font-display">No notifications yet</h2><p>When someone interacts with your corner, you’ll see it here.</p></div>}
-     {(notifications || []).map((item) => <Link key={item.id} to={item.kind === "follow_request" ? "/settings/privacy" : item.post_id ? `/post/${item.post_id}` : item.actor?.username ? `/profile/${item.actor.username}` : "/"} className={`flex min-w-0 items-center gap-3 border-b border-white/[.06] px-5 py-4 hover:bg-white/[.025] sm:px-6 ${item.read ? "" : "bg-[#b69aff]/[.035]"}`}><Avatar profile={item.actor} size="sm"/><p className="min-w-0 flex-1 break-words text-sm leading-6"><b className="break-all">{item.actor?.display_name || item.actor?.username || "Someone"}</b> {notificationText(item.kind)}</p><small className="shrink-0 text-[10px] text-[#81798d]">{new Date(item.created_at).toLocaleDateString()}</small>{!item.read && <span aria-label="Unread" className="h-2 w-2 shrink-0 rounded-full bg-[#c7f36b]"/>}</Link>)}
+      {(notifications || []).map((item) => <Link key={item.id} to={notificationTarget(item)} className={`flex min-w-0 items-center gap-3 border-b border-white/[.06] px-5 py-4 hover:bg-white/[.025] sm:px-6 ${item.read ? "" : "bg-[#b69aff]/[.035]"}`}><Avatar profile={item.actor} size="sm"/><p className="min-w-0 flex-1 break-words text-sm leading-6"><b className="break-all">{item.actor?.display_name || item.actor?.username || "Someone"}</b> {notificationText(item.kind)}</p><small className="shrink-0 text-[10px] text-[#81798d]">{new Date(item.created_at).toLocaleDateString()}</small>{!item.read && <span aria-label="Unread" className="h-2 w-2 shrink-0 rounded-full bg-[#c7f36b]"/>}</Link>)}
   </>;
 }
-function notificationText(kind) { return ({ like: "liked one of your thoughts.", comment: "left you a reply.", follow: "found your corner.", follow_request: "requested to follow your private corner.", follow_accepted: "approved your follow request.", repost: "passed your thought along." })[kind] || "stopped by your corner."; }
+function notificationTarget(item) {
+  if (item.kind === "follow_request") return "/settings/privacy";
+  if (item.kind === "message_request") return "/messages?tab=requests";
+  if (item.kind === "message" && item.private_conversation_id) return `/messages/${item.private_conversation_id}`;
+  if (item.post_id) return `/post/${item.post_id}`;
+  return item.actor?.username ? `/profile/${item.actor.username}` : "/";
+}
+function notificationText(kind) { return ({
+  like: "liked one of your thoughts.", comment: "left you a reply.", follow: "found your corner.",
+  follow_request: "requested to follow your private corner.", follow_accepted: "approved your follow request.",
+  repost: "passed your thought along.", message_request: "sent you a private message request.",
+  message: "sent you a private message.",
+})[kind] || "stopped by your corner."; }
 
 export function SettingsPage() {
   const { profile, refresh, signOut } = useSession();
@@ -121,7 +167,7 @@ export function SettingsPage() {
   return <><header className={pageTop}><h1 className="font-display">Settings</h1><p className="settings-page-subtitle">Make this corner work for you.</p></header>
       <SettingsNavigation active="/settings"/>
       <section className="settings-shortcuts" aria-label="More settings">
-        <Link to="/settings/privacy"><FiShield/><span><b>Privacy & safety</b><small>Protected posts and follow requests</small></span><FiArrowUpRight/></Link>
+        <Link to="/settings/privacy"><FiShield/><span><b>Privacy & safety</b><small>Protected posts, blocks and mutes</small></span><FiArrowUpRight/></Link>
         <Link to="/settings/notifications"><FiBell/><span><b>Notifications</b><small>Choose which activity reaches you</small></span><FiArrowUpRight/></Link>
         <Link to="/settings/accessibility"><FiLock/><span><b>Accessibility</b><small>Motion and comfort preferences</small></span><FiArrowUpRight/></Link>
       </section>

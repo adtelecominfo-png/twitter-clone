@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAccountPreferences, useSession } from "./hooks/runsecrets";
 import Shell from "./components/runsecrets/Shell";
 import PostPage from "./pages/runsecrets/PostPage";
+import MessagesPage from "./pages/runsecrets/MessagesPage";
 import HomePage from "./pages/home/HomePage";
 import AuthCallback from "./pages/runsecrets/AuthCallback";
 import {
@@ -60,6 +61,8 @@ function App() {
     <Route path="/trending" element={<ShellRoute><FeedPage mode="trending" title="Campus buzz" subtitle="The conversations picking up around campus."/></ShellRoute>}/>
     <Route path="/confessions" element={<ShellRoute><FeedPage mode="latest" category="confession" title="Confession booth" subtitle="Unfiltered, with care."/></ShellRoute>}/>
     <Route path="/communities" element={<ShellRoute><CommunitiesPage/></ShellRoute>}/>
+    <Route path="/messages" element={<ShellRoute privatePage><MessagesPage/></ShellRoute>}/>
+    <Route path="/messages/:conversationId" element={<ShellRoute privatePage><MessagesPage/></ShellRoute>}/>
     <Route path="/bookmarks" element={<ShellRoute privatePage><FeedPage mode="bookmarks" title="Tucked away" subtitle="Thoughts you saved for later."/></ShellRoute>}/>
     <Route path="/notifications" element={<ShellRoute privatePage><NotificationsPage/></ShellRoute>}/>
     <Route path="/profile/:username" element={<ShellRoute><ProfilePage/></ShellRoute>}/>

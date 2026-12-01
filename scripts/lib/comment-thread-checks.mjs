@@ -43,6 +43,18 @@ export async function checkCommentThreads(browser, { postId, foreignPostId, clie
   const first = checked(await client.from("comments").select("id,parent_comment_id").eq("post_id", postId).eq("body", firstBody).single());
   assert.equal(first.parent_comment_id, parent.id);
   assert.equal(checked(await client.from("comments").select("reply_count").eq("id", parent.id).single()).reply_count, 27);
+  const editedBody = "Temporary edited direct reply from the browser";
+  await browser.waitFor(`document.querySelector('[data-comment-edit="${first.id}"]')!==null`, "own comment edit control");
+  await browser.evaluate(`document.querySelector('[data-comment-edit="${first.id}"]').click()`);
+  const editField = `[data-comment-edit-input="${first.id}"]`;
+  await browser.fill(editField, editedBody);
+  await browser.evaluate(`document.querySelector('[data-comment-edit-save="${first.id}"]').click()`);
+  await browser.waitFor(`document.querySelector('#comment-${first.id} [data-testid="comment-edited-status"]')!==null`, "comment edit timestamp");
+  assert(await browser.evaluate(`document.querySelector('#comment-${first.id} p')?.textContent===${JSON.stringify(editedBody)}`), "The edited reply text was not shown");
+  const editedComment = checked(await client.from("comments").select("edited_at,parent_comment_id").eq("id", first.id).single());
+  assert(editedComment.edited_at && editedComment.parent_comment_id === parent.id, "Comment edits changed thread ownership or did not save the server timestamp");
+  const foreignEdit = checked(await otherClient.from("comments").update({ body: "Foreign edit attempt" }).eq("id", first.id).select("id"));
+  assert.equal(foreignEdit.length, 0, "Another student could edit this reply");
   const notifications = checked(await otherClient.from("notifications").select("id").eq("post_id", postId).eq("actor_id", authorId).eq("kind", "comment"));
   assert.equal(notifications.length, 1, "Comment author did not receive exactly one reply notification");
   await browser.waitFor(`document.querySelectorAll('#comment-thread-${parent.id} [data-reply-id]').length===25`, "first child page");

@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { FiArrowLeft, FiBell, FiCheck, FiLock, FiShield, FiSliders, FiUserCheck, FiX } from "react-icons/fi";
+import { FiArrowLeft, FiBell, FiCheck, FiLock, FiShield, FiSliders, FiUserCheck, FiVolumeX, FiX } from "react-icons/fi";
 import Avatar from "../../components/runsecrets/Avatar";
 import {
   useAccountPreferences,
   useIncomingFollowRequests,
   useRespondToFollowRequest,
+  useSetUserSafetyRelation,
   useUpdateAccountPreferences,
+  useUserSafetyList,
 } from "../../hooks/runsecrets";
 
 const settingsLinks = [
@@ -79,10 +81,14 @@ export function PrivacySettingsPage() {
   const { query, mutation, error, change } = usePreferenceEditor();
   const requests = useIncomingFollowRequests();
   const respond = useRespondToFollowRequest();
+  const blocked = useUserSafetyList("blocked");
+  const muted = useUserSafetyList("muted");
+  const unblock = useSetUserSafetyRelation("blocked");
+  const unmute = useSetUserSafetyRelation("muted");
   const preferences = query.data || {};
   return <>
     <SettingsHeader active="/settings/privacy" title="Privacy & safety"
-      description="Choose who can follow you and how sensitive posts appear."/>
+      description="Control who can follow you, and which accounts appear in your space."/>
     <section className="settings-panel">
       <h2>Who gets in</h2>
       <PreferenceToggle label="Protect my posts"
@@ -94,6 +100,19 @@ export function PrivacySettingsPage() {
         description="When off, posts with a content note stay covered until you choose to open them."
         checked={preferences.show_sensitive_content} disabled={query.isLoading || mutation.isPending}
         onChange={(value) => change("show_sensitive_content", value)}/>
+      <PreferenceStatus query={query} mutation={mutation} error={error}/>
+    </section>
+    <section className="settings-panel">
+      <h2>Private messages</h2>
+      <label className="preference-select-row">
+        <span className="preference-toggle-copy"><strong>Who can start a message request?</strong><small>Existing accepted conversations stay open unless you block or mute someone.</small></span>
+        <select aria-label="Who can start a message request" value={preferences.message_permission || "everyone"}
+          disabled={query.isLoading || mutation.isPending}
+          onChange={(event) => change("message_permission", event.target.value)}
+          className="max-w-full rounded-full border border-white/10 bg-[#211c29] px-3 py-2 text-xs font-bold text-[#e4dceb]">
+          <option value="everyone">Anyone</option><option value="following">People I follow</option><option value="none">No one</option>
+        </select>
+      </label>
       <PreferenceStatus query={query} mutation={mutation} error={error}/>
     </section>
     <section className="settings-panel">
@@ -113,7 +132,43 @@ export function PrivacySettingsPage() {
       </article>)}
       {respond.error && <p role="alert" className="settings-error">That request could not be updated. Refresh and try again.</p>}
     </section>
+    <SafetyAccountList kind="blocked" title="Blocked accounts" description="They can’t see your profile or posts. Blocking also removes follow links and pending requests." query={blocked} mutation={unblock} actionLabel="Unblock" empty="No blocked accounts."/>
+    <SafetyAccountList kind="muted" title="Muted accounts" description="Their posts and replies are hidden from your feed. They are not notified." query={muted} mutation={unmute} actionLabel="Unmute" empty="No muted accounts."/>
   </>;
+}
+
+function SafetyAccountList({ kind, title, description, query, mutation, actionLabel, empty }) {
+  const [error, setError] = useState("");
+  const Icon = kind === "blocked" ? FiShield : FiVolumeX;
+  const remove = async (profileId) => {
+    setError("");
+    try {
+      await mutation.mutateAsync({ profileId, enabled: false });
+    } catch (err) {
+      setError(err?.message || `Could not ${actionLabel.toLowerCase()} this account.`);
+    }
+  };
+  return <section className="settings-panel" data-testid={`section-${kind}-accounts`}>
+    <div className="settings-panel-heading"><div><h2 className="flex items-center gap-2"><Icon aria-hidden="true"/>{title}</h2><p>{description}</p></div><span className="settings-count">{query.data?.length || 0}</span></div>
+    {query.isLoading && <p className="settings-status">Loading your private list…</p>}
+    {query.error && <p role="alert" className="settings-error">This list could not be loaded. Refresh and try again.</p>}
+    {!query.isLoading && !query.error && !query.data?.length && <p className="settings-empty">{empty}</p>}
+    {query.data?.map((person) => {
+      return <article key={person.profile_id} className="follow-request-row gap-3" data-testid={`row-${kind}-account-${person.profile_id}`}>
+        <Avatar profile={person} size="sm"/>
+        <span className="follow-request-person min-w-0 flex-1">
+          <strong className="block truncate">{person?.display_name || person?.username || "Student account"}</strong>
+          {person?.username && <small className="block truncate">@{person.username}</small>}
+        </span>
+        <button type="button" data-testid={`button-${actionLabel.toLowerCase()}-${person.profile_id}`}
+          disabled={mutation.isPending} onClick={() => remove(person.profile_id)}
+          className="pill-button min-h-11 shrink-0 rounded-full border border-white/10 px-3 py-2 text-xs font-bold text-[#d5c9e7] hover:bg-white/[.06] disabled:opacity-50">
+          {mutation.isPending ? "Saving…" : actionLabel}
+        </button>
+      </article>;
+    })}
+    {(error || mutation.error) && <p role="alert" className="settings-error">{error || mutation.error?.message || `Could not update ${title.toLowerCase()}.`}</p>}
+  </section>;
 }
 
 export function NotificationSettingsPage() {
@@ -137,6 +192,9 @@ export function NotificationSettingsPage() {
       <PreferenceToggle label="Reposts" description="When someone shares one of your posts."
         checked={preferences.notify_reposts} disabled={query.isLoading || mutation.isPending}
         onChange={(value) => change("notify_reposts", value)}/>
+      <PreferenceToggle label="Private messages" description="When someone sends a message request or a new private message."
+        checked={preferences.notify_messages} disabled={query.isLoading || mutation.isPending}
+        onChange={(value) => change("notify_messages", value)}/>
       <PreferenceStatus query={query} mutation={mutation} error={error}/>
     </section>
   </>;

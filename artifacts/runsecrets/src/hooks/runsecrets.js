@@ -10,8 +10,8 @@ import { getActivityScore } from "../lib/post-metrics";
 export { isSupabaseConfigured };
 const SessionContext = createContext(null);
 const publicProfile = "id,username,display_name,avatar_seed,bio,school,created_at";
-const postFields = `id,author_id,body,category,content_warning,media_url,media_path,created_at,author:profiles!posts_author_id_fkey(${publicProfile}),likes(user_id),bookmarks(user_id),reposts(user_id),comments(count)`;
-const accountPreferenceFields = "private_account,show_sensitive_content,notify_likes,notify_comments,notify_follows,notify_reposts,reduce_motion";
+const postFields = `id,author_id,body,category,content_warning,media_url,media_path,is_quote,quote_post_id,created_at,author:profiles!posts_author_id_fkey(${publicProfile}),likes(user_id),bookmarks(user_id),reposts(user_id),comments(count)`;
+const accountPreferenceFields = "private_account,show_sensitive_content,notify_likes,notify_comments,notify_follows,notify_reposts,notify_messages,message_permission,reduce_motion";
 export const defaultAccountPreferences = Object.freeze({
   private_account: false,
   show_sensitive_content: false,
@@ -19,6 +19,8 @@ export const defaultAccountPreferences = Object.freeze({
   notify_comments: true,
   notify_follows: true,
   notify_reposts: true,
+  notify_messages: true,
+  message_permission: "everyone",
   reduce_motion: false,
 });
 
@@ -30,6 +32,85 @@ async function resolvePostMedia(db, posts) {
     if (error) throw new Error("A protected post image could not be opened.");
     return { ...post, display_media_url: data.signedUrl };
   }));
+}
+
+async function loadPollDetails(db, postIds) {
+  if (!postIds.length) return new Map();
+  const rows = unwrap(await db.rpc("get_poll_details", { target_post_ids: postIds }));
+  const polls = new Map();
+  for (const row of rows) {
+    let poll = polls.get(row.post_id);
+    if (!poll) {
+      poll = {
+        ends_at: row.ends_at,
+        viewer_option_id: row.viewer_option_id,
+        results_visible: row.results_visible,
+        options: [],
+      };
+      polls.set(row.post_id, poll);
+    }
+    poll.options.push({
+      id: row.option_id,
+      label: row.option_text,
+      position: row.option_position,
+      vote_count: row.vote_count,
+      total_votes: row.total_votes,
+    });
+  }
+  return polls;
+}
+
+async function resolvePostDetails(db, posts) {
+  const withMedia = await resolvePostMedia(db, posts);
+  if (!withMedia.length) return withMedia;
+  const quoteRows = unwrap(await db.rpc("get_quote_details", { target_post_ids: withMedia.map((post) => post.id) }));
+  const quoteDetails = new Map();
+  for (const row of quoteRows) {
+    quoteDetails.set(row.post_id, {
+      quote_count: Number(row.quote_count || 0),
+      viewer_quoted: Boolean(row.viewer_quoted),
+      quote_post_id: row.quoted_post_id,
+      quoted_post: row.quoted_post_id && row.quoted_author_id ? {
+        id: row.quoted_post_id,
+        author_id: row.quoted_author_id,
+        body: row.quoted_body,
+        category: row.quoted_category,
+        is_quote: row.quoted_is_quote,
+        content_warning: row.quoted_content_warning,
+        media_url: row.quoted_media_url,
+        media_path: row.quoted_media_path,
+        created_at: row.quoted_created_at,
+        author: {
+          id: row.quoted_author_id,
+          username: row.quoted_username,
+          display_name: row.quoted_display_name,
+          avatar_seed: row.quoted_avatar_seed,
+        },
+      } : null,
+    });
+  }
+  const quotedPosts = [...quoteDetails.values()].map((detail) => detail.quoted_post).filter(Boolean);
+  const signedQuotedPosts = await resolvePostMedia(db, quotedPosts);
+  const quotedPolls = await loadPollDetails(db, signedQuotedPosts.filter((post) => post.category === "poll").map((post) => post.id));
+  const signedById = new Map(signedQuotedPosts.map((post) => [
+    post.id,
+    post.category === "poll" ? { ...post, poll: quotedPolls.get(post.id) || null } : post,
+  ]));
+  const withQuotes = withMedia.map((post) => {
+    const detail = quoteDetails.get(post.id);
+    if (!detail) return post;
+    return {
+      ...post,
+      quote_count: detail.quote_count,
+      viewer_quoted: detail.viewer_quoted,
+      quoted_post: detail.quoted_post ? signedById.get(detail.quoted_post.id) : null,
+    };
+  });
+  const pollPostIds = withQuotes.filter((post) => post.category === "poll").map((post) => post.id);
+  const polls = await loadPollDetails(db, pollPostIds);
+  return withQuotes.map((post) => post.category === "poll"
+    ? { ...post, poll: polls.get(post.id) || null }
+    : post);
 }
 
 export function SessionProvider({ children }) {
@@ -214,7 +295,7 @@ export function useFeed({ mode = "latest", search = "", authorId = null, categor
       }
       const rows = unwrap(await query.order("created_at", { ascending: false }).limit(50));
       if (mode === "trending") rows.sort((a, b) => getActivityScore(b) - getActivityScore(a));
-      return resolvePostMedia(db, rows);
+      return resolvePostDetails(db, rows);
     },
     retry: false,
     placeholderData: [],
@@ -227,11 +308,39 @@ export function useCreatePost() {
   const { user } = useSession();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async ({ body, category = "post", content_warning = "", file }) => {
+    mutationFn: async ({ body, category = "post", content_warning = "", file, pollOptions = [], pollDurationHours = 24, quotedPostId = null }) => {
       const userId = requireUser(user);
       if (!body?.trim() && !file) throw new Error("Write something or attach an image.");
       if (body?.length > 2000) throw new Error("Keep your post within 2,000 characters.");
       const db = requireSupabase();
+      if (quotedPostId) {
+        if (file) throw new Error("Remove the photo before publishing a quote.");
+        if (!body?.trim()) throw new Error("Add your own thought before quoting a post.");
+        const id = unwrap(await db.rpc("create_quote_post", {
+          post_body: body.trim(),
+          quoted_post_id: quotedPostId,
+          content_warning: content_warning?.trim() || null,
+        }));
+        return { id };
+      }
+      if (category === "poll") {
+        const labels = pollOptions.map((option) => option.trim());
+        if (!body?.trim()) throw new Error("Add a question before publishing your poll.");
+        if (file) throw new Error("Polls use text choices; remove the photo before publishing.");
+        if (labels.length < 2 || labels.length > 4 || labels.some((label) => !label || label.length > 80)) {
+          throw new Error("Add two to four poll choices, each no longer than 80 characters.");
+        }
+        if (new Set(labels.map((label) => label.toLocaleLowerCase())).size !== labels.length) {
+          throw new Error("Poll choices must be different.");
+        }
+        const id = unwrap(await db.rpc("create_poll_post", {
+          post_body: body.trim(),
+          option_labels: labels,
+          duration_hours: Number(pollDurationHours),
+          content_warning: content_warning?.trim() || null,
+        }));
+        return { id };
+      }
       let media_url = null;
       let media_path = null;
       let uploadedPath = null;
@@ -274,9 +383,24 @@ export function usePost(postId) {
     queryFn: async () => {
       const db = requireSupabase();
       const post = unwrap(await db.from("posts").select(postFields).eq("id", postId).single());
-      return (await resolvePostMedia(db, [post]))[0];
+      return (await resolvePostDetails(db, [post]))[0];
     },
     retry: false,
+  });
+}
+
+export function useCastPollVote() {
+  const { user } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ postId, optionId }) => {
+      requireUser(user);
+      return unwrap(await requireSupabase().rpc("cast_poll_vote", {
+        target_post_id: postId,
+        target_option_id: optionId,
+      }));
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: ["feed"] }),
   });
 }
 
@@ -284,7 +408,7 @@ export function usePostAction() {
   const { user } = useSession();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async ({ action, postId, body, parentCommentId = null }) => {
+    mutationFn: async ({ action, postId, body, parentCommentId = null, commentId = null }) => {
       const userId = requireUser(user);
       const db = requireSupabase();
       if (["like", "bookmark", "repost"].includes(action)) {
@@ -297,6 +421,13 @@ export function usePostAction() {
       if (action === "comment") {
         if (!body?.trim() || body.length > 1000) throw new Error("Write a reply of 1–1,000 characters.");
         return unwrap(await db.from("comments").insert({ post_id: postId, author_id: userId, body: body.trim(), parent_comment_id: parentCommentId }));
+      }
+      if (action === "edit-comment") {
+        if (!commentId || !body?.trim() || body.length > 1000) {
+          throw new Error("Keep your reply between 1 and 1,000 characters.");
+        }
+        return unwrap(await db.from("comments").update({ body: body.trim() })
+          .eq("id", commentId).eq("author_id", userId).select("id,edited_at").single());
       }
       if (action === "delete") return unwrap(await db.from("posts").delete().eq("id", postId).eq("author_id", userId));
       if (action === "report") {
@@ -320,7 +451,7 @@ export function usePostComments(postId, parentCommentId = null) {
     initialPageParam: 0,
     queryFn: async ({ pageParam }) => {
       let query = requireSupabase().from("comments")
-        .select(`id,post_id,author_id,parent_comment_id,reply_count,body,created_at,author:profiles!comments_author_id_fkey(${publicProfile})`, { count: "exact" })
+        .select(`id,post_id,author_id,parent_comment_id,reply_count,body,created_at,edited_at,author:profiles!comments_author_id_fkey(${publicProfile})`, { count: "exact" })
         .eq("post_id", postId);
       query = parentCommentId ? query.eq("parent_comment_id", parentCommentId) : query.is("parent_comment_id", null);
       const { data, error, count } = await query
@@ -365,7 +496,7 @@ export function useProfile(username) {
         if (profile && profile.username.split("_")[0] !== username.split("_")[0]) profile = null;
       }
       if (!profile) throw new Error("This profile could not be found.");
-      const [followers, following, ownFollow, privacy, followRequest] = await Promise.all([
+      const [followers, following, ownFollow, privacy, followRequest, ownMute] = await Promise.all([
         db.from("follows").select("*", { count: "exact", head: true }).eq("following_id", profile.id),
         db.from("follows").select("*", { count: "exact", head: true }).eq("follower_id", profile.id),
         user ? db.from("follows").select("following_id").eq("follower_id", user.id).eq("following_id", profile.id).maybeSingle() : Promise.resolve({ data: null }),
@@ -373,8 +504,13 @@ export function useProfile(username) {
         user && user.id !== profile.id
           ? db.from("follow_requests").select("id").eq("requester_id", user.id).eq("target_id", profile.id).maybeSingle()
           : Promise.resolve({ data: null }),
+        user && user.id !== profile.id
+          ? db.from("user_mutes").select("muted_id").eq("muter_id", user.id).eq("muted_id", profile.id).maybeSingle()
+          : Promise.resolve({ data: null }),
       ]);
-      for (const result of [followers, following, ownFollow, privacy, followRequest]) if (result.error) throw new Error(result.error.message);
+      for (const result of [followers, following, ownFollow, privacy, followRequest, ownMute]) {
+        if (result.error) throw new Error(result.error.message);
+      }
       const isPrivate = Boolean(privacy.data);
       const canSeePrivateStats = !isPrivate || profile.id === user?.id || Boolean(ownFollow.data);
       return {
@@ -384,6 +520,7 @@ export function useProfile(username) {
         is_following: Boolean(ownFollow.data),
         is_private: isPrivate,
         is_requested: Boolean(followRequest.data),
+        is_muted: Boolean(ownMute.data),
       };
     },
     retry: false,
@@ -413,6 +550,64 @@ export function useFollow() {
       client.invalidateQueries({ queryKey: ["profile"] });
       client.invalidateQueries({ queryKey: ["feed"] });
       client.invalidateQueries({ queryKey: ["people"] });
+    },
+  });
+}
+
+const safetyRelationship = {
+  blocked: { table: "user_blocks", owner: "blocker_id", target: "blocked_id" },
+  muted: { table: "user_mutes", owner: "muter_id", target: "muted_id" },
+};
+
+export function useUserSafetyList(kind) {
+  const { user } = useSession();
+  const relationship = safetyRelationship[kind];
+  return useQuery({
+    queryKey: ["user-safety-list", kind, user?.id],
+    enabled: Boolean(user && relationship),
+    queryFn: async () => {
+      if (!relationship) throw new Error("Choose a supported safety list.");
+      return unwrap(await requireSupabase().rpc("my_safety_list", { relationship_kind: kind }));
+    },
+    retry: false,
+    meta: { private: true },
+  });
+}
+
+export function useSetUserSafetyRelation(kind) {
+  const { user } = useSession();
+  const client = useQueryClient();
+  const relationship = safetyRelationship[kind];
+  return useMutation({
+    mutationFn: async ({ profileId, enabled }) => {
+      const userId = requireUser(user);
+      if (!relationship) throw new Error("Choose a supported safety action.");
+      if (!profileId || profileId === userId) throw new Error("Choose another student.");
+      const db = requireSupabase();
+      if (kind === "blocked") {
+        return unwrap(await db.rpc("set_user_block", {
+          target_profile_id: profileId,
+          should_block: Boolean(enabled),
+        }));
+      }
+      const relation = { [relationship.owner]: userId, [relationship.target]: profileId };
+      if (enabled) {
+        const { error } = await db.from(relationship.table).insert(relation);
+        if (error && error.code !== "23505") throw new Error(error.message);
+        return;
+      }
+      unwrap(await db.from(relationship.table).delete()
+        .eq(relationship.owner, userId).eq(relationship.target, profileId));
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["user-safety-list"] }),
+        client.invalidateQueries({ queryKey: ["profile"] }),
+        client.invalidateQueries({ queryKey: ["feed"] }),
+        client.invalidateQueries({ queryKey: ["people"] }),
+        client.invalidateQueries({ queryKey: ["notifications"] }),
+        client.invalidateQueries({ queryKey: ["post-comments"] }),
+      ]);
     },
   });
 }
@@ -462,7 +657,8 @@ export function useUpdateAccountPreferences() {
       const userId = requireUser(user);
       const allowed = Object.keys(defaultAccountPreferences);
       const entries = Object.entries(patch || {});
-      if (!entries.length || entries.some(([key, value]) => !allowed.includes(key) || typeof value !== "boolean")) {
+      if (!entries.length || entries.some(([key, value]) => !allowed.includes(key)
+        || (key === "message_permission" ? !["everyone", "following", "none"].includes(value) : typeof value !== "boolean"))) {
         throw new Error("That preference could not be saved.");
       }
       const db = requireSupabase();
@@ -526,7 +722,7 @@ export function useNotifications() {
     queryKey: ["notifications", user?.id],
     enabled: isSupabaseConfigured && Boolean(user),
     queryFn: async () => unwrap(await requireSupabase().from("notifications")
-      .select(`id,kind,created_at,read,post_id,actor:profiles!notifications_actor_id_fkey(${publicProfile})`)
+      .select(`id,kind,created_at,read,post_id,private_message_request_id,private_conversation_id,actor:profiles!notifications_actor_id_fkey(${publicProfile})`)
       .eq("recipient_id", user.id).order("created_at", { ascending: false }).limit(100)),
     placeholderData: [], retry: false, meta: { private: true },
   });
@@ -573,5 +769,130 @@ export function useCommunityMembership() {
         : db.from("community_members").delete().eq("community_id", communityId).eq("user_id", id)));
     },
     onSuccess: () => client.invalidateQueries({ queryKey: ["communities"] }),
+  });
+}
+
+export function useDirectProfile(profileId) {
+  return useQuery({
+    queryKey: ["direct-profile", profileId],
+    enabled: isSupabaseConfigured && Boolean(profileId),
+    queryFn: async () => unwrap(await requireSupabase().from("profiles")
+      .select(publicProfile).eq("id", profileId).single()),
+    retry: false,
+  });
+}
+
+export function usePrivateMessageRequests() {
+  const { user } = useSession();
+  return useQuery({
+    queryKey: ["private-message-requests", user?.id],
+    enabled: isSupabaseConfigured && Boolean(user),
+    queryFn: async () => unwrap(await requireSupabase().from("private_message_requests")
+      .select(`id,sender_id,recipient_id,first_message,status,created_at,conversation_id,
+        sender:profiles!private_message_requests_sender_id_fkey(${publicProfile}),
+        recipient:profiles!private_message_requests_recipient_id_fkey(${publicProfile})`)
+      .order("created_at", { ascending: false }).limit(100)),
+    placeholderData: [], retry: false, meta: { private: true },
+  });
+}
+
+export function usePrivateConversations() {
+  const { user } = useSession();
+  return useQuery({
+    queryKey: ["private-conversations", user?.id],
+    enabled: isSupabaseConfigured && Boolean(user),
+    queryFn: async () => unwrap(await requireSupabase().rpc("list_private_conversations")),
+    placeholderData: [], refetchInterval: 15_000, retry: false, meta: { private: true },
+  });
+}
+
+export function usePrivateMessages(conversationId) {
+  const { user } = useSession();
+  return useQuery({
+    queryKey: ["private-messages", user?.id, conversationId],
+    enabled: isSupabaseConfigured && Boolean(user && conversationId),
+    queryFn: async () => unwrap(await requireSupabase().from("private_messages")
+      .select(`id,conversation_id,sender_id,body,created_at,deleted_at,sender:profiles!private_messages_sender_id_fkey(${publicProfile})`)
+      .eq("conversation_id", conversationId).order("created_at", { ascending: true }).limit(200)),
+    placeholderData: [], refetchInterval: 5_000, retry: false, meta: { private: true },
+  });
+}
+
+export function useRequestPrivateMessage() {
+  const { user } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ profileId, body }) => {
+      requireUser(user);
+      return unwrap(await requireSupabase().rpc("request_private_message", {
+        target_user_id: profileId, first_message: body,
+      }));
+    },
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["private-message-requests"] });
+      client.invalidateQueries({ queryKey: ["private-conversations"] });
+      client.invalidateQueries({ queryKey: ["notifications"] });
+    },
+  });
+}
+
+export function useRespondPrivateMessageRequest() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ requestId, accept }) => unwrap(await requireSupabase()
+      .rpc("respond_private_message_request", { target_request_id: requestId, accept_request: accept })),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["private-message-requests"] });
+      client.invalidateQueries({ queryKey: ["private-conversations"] });
+      client.invalidateQueries({ queryKey: ["private-messages"] });
+      client.invalidateQueries({ queryKey: ["notifications"] });
+    },
+  });
+}
+
+export function useSendPrivateMessage() {
+  const { user } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ conversationId, body }) => {
+      requireUser(user);
+      return unwrap(await requireSupabase().rpc("send_private_message", {
+        target_conversation_id: conversationId, message_body: body,
+      }));
+    },
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["private-messages"] });
+      client.invalidateQueries({ queryKey: ["private-conversations"] });
+      client.invalidateQueries({ queryKey: ["notifications"] });
+    },
+  });
+}
+
+export function useMarkPrivateConversationRead() {
+  const { user } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ conversationId }) => {
+      requireUser(user);
+      return unwrap(await requireSupabase().rpc("mark_private_conversation_read", {
+        target_conversation_id: conversationId,
+      }));
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: ["private-conversations"] }),
+  });
+}
+
+export function useDeletePrivateMessage() {
+  const { user } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ messageId }) => {
+      requireUser(user);
+      return unwrap(await requireSupabase().rpc("delete_private_message", { target_message_id: messageId }));
+    },
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["private-messages"] });
+      client.invalidateQueries({ queryKey: ["private-conversations"] });
+    },
   });
 }

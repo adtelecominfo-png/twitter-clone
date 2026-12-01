@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { FiImage, FiAlertCircle, FiX } from "react-icons/fi";
+import { FiImage, FiAlertCircle, FiPlus, FiX } from "react-icons/fi";
 import { useCreatePost, useSession } from "../../hooks/runsecrets";
 import Avatar from "./Avatar";
+import QuoteCard from "./QuoteCard";
 
-export default function Composer({ initialCategory = "post", onPublished, onSendingChange, onClose }) {
+export default function Composer({ initialCategory = "post", quotePost = null, onPublished, onSendingChange, onClose }) {
   const { profile } = useSession();
   const createPost = useCreatePost();
   const inputRef = useRef(null);
@@ -14,6 +15,14 @@ export default function Composer({ initialCategory = "post", onPublished, onSend
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [message, setMessage] = useState("");
+  const [pollOptions, setPollOptions] = useState(["", ""]);
+  const [pollDurationHours, setPollDurationHours] = useState(24);
+  const trimmedPollOptions = pollOptions.map((option) => option.trim());
+  const validPollOptions = trimmedPollOptions.length >= 2
+    && trimmedPollOptions.length <= 4
+    && trimmedPollOptions.every((option) => option && option.length <= 80)
+    && new Set(trimmedPollOptions.map((option) => option.toLocaleLowerCase())).size === trimmedPollOptions.length;
+  const canPublish = Boolean(body.trim()) && (category !== "poll" || validPollOptions);
 
   useEffect(() => {
     if (!file) { setPreview(null); return; }
@@ -30,33 +39,73 @@ export default function Composer({ initialCategory = "post", onPublished, onSend
 
   const submit = async (event) => {
     event.preventDefault();
-    if (!body.trim() && !file) return;
+    if (category === "poll" && !validPollOptions) {
+      setMessage("Add two to four different poll choices before publishing.");
+      return;
+    }
+    if ((!body.trim() && !file) || (category === "poll" && !body.trim())) return;
     setMessage("");
     try {
-      await createPost.mutateAsync({ body: body.trim(), category, content_warning: warning ? "Sensitive content" : "", file });
+      await createPost.mutateAsync({
+        body: body.trim(), category, content_warning: warning ? "Sensitive content" : "", file,
+        pollOptions: trimmedPollOptions, pollDurationHours,
+        ...(quotePost ? { quotedPostId: quotePost.id } : {}),
+      });
       setBody(""); setFile(null); setWarning(false); setCategory(initialCategory);
+      setPollOptions(["", ""]); setPollDurationHours(24);
       if (inputRef.current) inputRef.current.value = "";
       setMessage("Your thought is out there.");
       onPublished?.();
     } catch (error) { setMessage(error?.message || "That didn’t go through. Try once more."); }
   };
+  const changeCategory = (nextCategory) => {
+    setCategory(nextCategory);
+    if (nextCategory === "poll" && file) {
+      setFile(null);
+      if (inputRef.current) inputRef.current.value = "";
+    }
+  };
 
   return <form onSubmit={submit} className="run-composer mx-4 my-4 rounded-[22px] border border-white/[.07] bg-[#1b1723] p-4 sm:mx-6 sm:p-5">
     <header className="composer-dialog-topbar">
       <button type="button" className="compose-dialog-close" aria-label="Close" onClick={onClose} disabled={createPost.isPending}><FiX size={19}/></button>
-      <h2 id="compose-dialog-title" className="font-display">Create a post</h2>
-      <button type="submit" aria-label="Publish post" disabled={(!body.trim() && !file) || createPost.isPending} className="composer-publish">{createPost.isPending ? "Publishing…" : "Post"}</button>
+      <h2 id="compose-dialog-title" className="font-display">{quotePost ? "Quote this post" : "Create a post"}</h2>
+      <button type="submit" aria-label={quotePost ? "Publish quote post" : "Publish post"} disabled={(!body.trim() && !file) || (category === "poll" && !canPublish) || createPost.isPending} className="composer-publish">{createPost.isPending ? "Publishing…" : quotePost ? "Quote" : "Post"}</button>
     </header>
-    <div className="compose-writing-area flex gap-3"><Avatar profile={profile} size="md"/><textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={2000} rows={3} className="field min-h-[96px] resize-y border-0 bg-transparent px-0 py-1 text-[15px] leading-6 shadow-none focus:border-transparent focus:ring-0 focus:shadow-none" placeholder="Okay, so here's the thing..." aria-label="Write your post" /></div>
+    <div className="compose-writing-area flex gap-3"><Avatar profile={profile} size="md"/><textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={2000} rows={3} className="field min-h-[96px] resize-y border-0 bg-transparent px-0 py-1 text-[15px] leading-6 shadow-none focus:border-transparent focus:ring-0 focus:shadow-none" placeholder={quotePost ? "Add your take..." : "Okay, so here's the thing..."} aria-label={quotePost ? "Add your thoughts to this quote" : "Write your post"} /></div>
+    {quotePost && <QuoteCard quotedPostId={quotePost.id} quotedPost={quotePost} preview/>}
     {preview && <img src={preview} alt="Image preview before publishing" className="mt-3 max-h-72 w-full rounded-2xl object-contain"/>}
     {file && <div className="mt-3 flex max-w-full items-center gap-2 rounded-2xl bg-white/[.06] px-3 py-2 text-xs text-[#d0c9d8]"><FiImage className="shrink-0"/><span title={file.name} className="min-w-0 flex-1 truncate">{file.name}</span><button className="grid h-11 w-11 shrink-0 place-items-center" type="button" onClick={() => { setFile(null); if (inputRef.current) inputRef.current.value = ""; }} aria-label="Remove attached image"><FiX/></button></div>}
     <div className="composer-tools mt-3 flex flex-wrap items-center gap-2 border-t border-white/[.07] pt-3">
-      <label className="composer-tool pill-button flex cursor-pointer items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold text-[#b9a0ec] hover:bg-white/[.05]"><FiImage/><span>Photo</span><input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] || null)} aria-label="Attach a photo"/></label>
+      {!quotePost && category !== "poll" && <label className="composer-tool pill-button flex cursor-pointer items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold text-[#b9a0ec] hover:bg-white/[.05]"><FiImage/><span>Photo</span><input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] || null)} aria-label="Attach a photo"/></label>}
       <button type="button" onClick={() => setWarning((value) => !value)} className={`composer-tool pill-button flex items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold ${warning ? "bg-[#f09dd3]/15 text-[#f2b1da]" : "text-[#9f97ac] hover:bg-white/[.05]"}`}><FiAlertCircle/>Content note</button>
-      <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Post category" className="ml-auto max-w-[130px] rounded-full border border-white/[.07] bg-[#221d2b] px-3 py-2 text-xs text-[#c9c1d3] outline-none">
-        <option value="post">A thought</option><option value="confession">Confession</option><option value="question">Question</option>
-      </select>
+      {!quotePost && <select value={category} onChange={(e) => changeCategory(e.target.value)} aria-label="Post category" className="ml-auto max-w-[150px] rounded-full border border-white/[.07] bg-[#221d2b] px-3 py-2 text-xs text-[#c9c1d3] outline-none">
+        <option value="post">A thought</option><option value="confession">Confession</option><option value="question">Question</option><option value="poll">Poll</option>
+      </select>}
     </div>
+    {category === "poll" && <fieldset className="mt-4 rounded-2xl border border-white/[.08] bg-white/[.018] p-3 sm:p-4">
+      <legend className="px-1 text-xs font-extrabold text-[#d7c6fa]">Poll choices</legend>
+      <div className="space-y-2">
+        {pollOptions.map((option, index) => <div key={`poll-option-${index}`} className="flex min-w-0 items-center gap-2">
+          <input value={option} maxLength={80} onChange={(event) => setPollOptions((current) => current.map((value, position) => position === index ? event.target.value : value))}
+            placeholder={`Choice ${index + 1}`} aria-label={`Poll choice ${index + 1}`} data-testid={`poll-choice-input-${index}`}
+            className="field min-h-11 min-w-0 flex-1 px-3 py-2 text-sm"/>
+          {pollOptions.length > 2 && <button type="button" onClick={() => setPollOptions((current) => current.filter((_, position) => position !== index))}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-[#b7aabd] hover:bg-white/[.06]" aria-label={`Remove poll choice ${index + 1}`}><FiX/></button>}
+        </div>)}
+      </div>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+        {pollOptions.length < 4 && <button type="button" data-testid="poll-add-option" onClick={() => setPollOptions((current) => [...current, ""])}
+          className="inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-xs font-bold text-[#c9adff] hover:bg-[#b69aff]/10"><FiPlus/>Add a choice</button>}
+        <label className="ml-auto flex min-h-11 items-center gap-2 text-xs text-[#aaa2b4]">Poll length
+          <select value={pollDurationHours} onChange={(event) => setPollDurationHours(Number(event.target.value))} aria-label="Poll duration" data-testid="poll-duration"
+            className="rounded-full border border-white/[.07] bg-[#221d2b] px-3 py-2 text-xs text-[#e1d9e8] outline-none">
+            <option value={6}>6 hours</option><option value={24}>1 day</option><option value={72}>3 days</option><option value={168}>7 days</option>
+          </select>
+        </label>
+      </div>
+      <p className="mt-1 text-[11px] leading-5 text-[#857d8e]">Votes are anonymous. You can change your answer until the poll closes.</p>
+    </fieldset>}
     {warning && <p className="mt-3 text-xs text-[#e5a6d0]">A content note will be attached so people can choose before opening.</p>}
     {message && !createPost.error && <p aria-live="polite" className="mt-3 text-xs text-[#c7f36b]">{message}</p>}
     {createPost.error && <p role="alert" className="mt-3 text-xs text-[#ff9caa]">{message || createPost.error.message || "Could not publish. Please try again."}</p>}

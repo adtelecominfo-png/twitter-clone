@@ -75,14 +75,30 @@ function CommentReplyForm({ postId, commentId, onCancel, onPosted }) {
 
 export default function CommentThread({ comment, postId, depth = 0 }) {
   const { profile } = useSession();
+  const editAction = usePostAction();
   const [showReplies, setShowReplies] = useState(false);
   const [showComposer, setShowComposer] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [editBody, setEditBody] = useState("");
+  const [editError, setEditError] = useState("");
   const threadId = `comment-thread-${comment.id}`;
   const composerId = `comment-composer-${comment.id}`;
   const username = comment.author?.username;
+  const ownComment = profile?.id === comment.author_id;
   const articleClass = depth === 0
     ? "border-b border-white/[.07] px-4 py-5 sm:px-6"
     : "border-t border-white/[.06] py-4";
+  const saveEdit = async (event) => {
+    event.preventDefault();
+    if (!editBody.trim() || editAction.isPending) return;
+    setEditError("");
+    try {
+      await editAction.mutateAsync({ action: "edit-comment", commentId: comment.id, body: editBody });
+      setEditing(false);
+    } catch (error) {
+      setEditError(error?.message || "Your edit could not be saved. Your draft is still here.");
+    }
+  };
 
   return <article id={`comment-${comment.id}`} data-reply-id={comment.id} className={`min-w-0 ${articleClass}`}>
     <div className="flex min-w-0 items-start gap-3">
@@ -93,12 +109,36 @@ export default function CommentThread({ comment, postId, depth = 0 }) {
         {username
           ? <Link title={`@${username}`} to={`/profile/${username}`} className="block min-w-0 text-sm font-bold hover:text-[#c9adff]"><span className="block truncate">{comment.author?.display_name || "Campus voice"}</span><span className="block break-all text-xs font-normal text-[#91899c]">@{username}</span></Link>
           : <span className="block text-sm font-bold">{comment.author?.display_name || "Campus voice"}</span>}
-        <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-[#e7e1ed]">{comment.body}</p>
-        <time dateTime={comment.created_at} className="mt-2 block text-[11px] text-[#81798d]">{new Date(comment.created_at).toLocaleString()}</time>
+        {editing ? <form onSubmit={saveEdit} className="mt-3 min-w-0 rounded-xl border border-white/[.08] bg-white/[.025] p-3">
+          <label htmlFor={`comment-edit-input-${comment.id}`} className="text-xs font-bold text-[#e7e1ed]">Edit your reply</label>
+          <textarea id={`comment-edit-input-${comment.id}`} data-comment-edit-input={comment.id} value={editBody}
+            onChange={(event) => setEditBody(event.target.value)} maxLength={1000} required rows={3}
+            className="field mt-2 w-full resize-y px-3 py-2 text-base" aria-label="Edit reply text"/>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs text-[#91899c]">{editBody.length}/1,000</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => { setEditing(false); setEditError(""); }}
+                className="min-h-11 rounded-full px-3 text-xs font-bold text-[#b8afc2] hover:text-white">Cancel</button>
+              <button type="submit" data-comment-edit-save={comment.id}
+                disabled={!editBody.trim() || editAction.isPending}
+                className="min-h-11 rounded-full bg-[#c7f36b] px-4 py-2 text-xs font-extrabold text-[#1b2011] disabled:opacity-45">
+                {editAction.isPending ? "Saving…" : "Save edit"}
+              </button>
+            </div>
+          </div>
+          {editError && <p role="alert" className="mt-2 text-xs leading-5 text-[#ff9caa]">{editError}</p>}
+        </form> : <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-[#e7e1ed]">{comment.body}</p>}
+        <time dateTime={comment.created_at} className="mt-2 block text-[11px] text-[#81798d]">
+          {new Date(comment.created_at).toLocaleString()}
+          {comment.edited_at && <span data-testid="comment-edited-status" className="ml-2 text-[#aaa0b1]">(edited)</span>}
+        </time>
         <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           {profile
             ? <button type="button" data-reply-action={comment.id} aria-expanded={showComposer} aria-controls={composerId} onClick={() => setShowComposer((current) => !current)} className="min-h-11 min-w-11 rounded-md text-xs font-bold text-[#c9adff] hover:text-[#dfd0ff]">Reply</button>
             : <Link data-reply-action={comment.id} to={`/login?next=${encodeURIComponent(`/post/${postId}#replies`)}`} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md text-xs font-bold text-[#c9adff] hover:text-[#dfd0ff]">Reply</Link>}
+          {ownComment && !editing && <button type="button" data-comment-edit={comment.id}
+            onClick={() => { setEditBody(comment.body); setEditError(""); setEditing(true); }}
+            className="min-h-11 min-w-11 rounded-md text-xs font-semibold text-[#a89db4] hover:text-[#e7e1ed]">Edit</button>}
           <button type="button" aria-expanded={showReplies} aria-controls={threadId} onClick={() => setShowReplies((current) => !current)} className="min-h-11 min-w-11 rounded-md text-xs font-semibold text-[#91899c] hover:text-[#e7e1ed]">
             {showReplies ? "Hide replies" : `${comment.reply_count || 0} ${comment.reply_count === 1 ? "reply" : "replies"}`}
           </button>

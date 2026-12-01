@@ -65,9 +65,19 @@ The comment-thread migration adds direct parent links and server-maintained repl
 
 ## Current implementation scope
 
-The student site implements email sign-in, signup with generated identities, email-confirmation flow, password recovery, public feed and profiles, posts with image uploads and content warnings, likes, replies, reposts, private bookmarks, following, search, in-app notifications, community membership, profile settings, protected accounts with follow requests, protected post images, notification preferences, and reduced-motion/accessibility preferences. The separate staff console adds MFA-gated report review, internal notes, assignments, temporary restrictions, post/comment visibility actions, staff roles, and audit history.
+The student site implements email sign-in, signup with generated identities, email-confirmation flow, password recovery, public feed and profiles, posts with image uploads and content warnings, anonymous single-choice polls, likes, editable replies, simple and quote reposts, private bookmarks, following, search, in-app notifications, community membership, profile settings, protected accounts with follow requests, block and mute controls, protected post images, private text-message requests and conversations, message privacy controls, notification preferences, and reduced-motion/accessibility preferences. The separate staff console adds MFA-gated report review, internal notes, assignments, temporary restrictions, post/comment visibility actions, staff roles, and audit history.
 
 The account privacy migration adds `account_preferences`, `follow_requests`, private profile/post policies, and protected media storage. Apply it in timestamp order after the existing short-handle migration.
+
+`202612010006_student_blocks_and_mutes.sql` adds private block and mute lists; `202612010007_block_changes_via_rpc.sql` routes block/unblock writes through a caller-scoped database function. Blocking hides both profiles and their content from one another, removes both directions of follows and pending requests, and serializes relationship changes to prevent concurrent re-follow races. Unblocking does not restore the removed follows. Muting hides the selected account's posts, replies, interactions, and notifications only for the student who muted them. The private lists are returned through an authenticated, caller-scoped database function.
+
+`202612010008_secure_student_polls.sql` adds text polls with two to four choices, durations from one hour to seven days, and one changeable vote per student. Ballots are never readable through the browser API. Students see aggregate results after they vote; everyone can see results when the poll closes. Poll access follows post privacy, blocking, muting, account restrictions, and moderation visibility.
+
+`202612010009_edit_own_comments.sql` allows students to edit only the text of their own visible replies. The database sets the public edited timestamp, keeps reply counts and thread links fixed, and re-runs the contact-information check on every edit.
+
+`202612010010_secure_quote_reposts.sql` creates quote posts through a server-validated function, counts visible quotes, and rechecks source access every time a quote is displayed. When a source becomes private or moderated, its body and media stop appearing inside existing quotes; content notes remain intact.
+
+`202612010011_secure_anonymous_direct_messages.sql` adds one-to-one text conversations, first-contact requests, accept/decline flows, unread counts, soft deletion, in-app notifications, message permissions, and per-user notification settings. Message rows are readable only by conversation participants, and block/mute or private-account access rules can close an existing thread.
 
 ## Moderator and administrator access
 
@@ -77,6 +87,6 @@ The separate staff console is the `RUNSecrets Admin` artifact at `/runsecrets-ad
 
 Never grant the first administrator from browser code. Bootstrap an approved, confirmed Auth account through a trusted operator connection only after the MFA-gated database migration is applied. Verify password-only access remains denied. The first administrator must complete authenticator enrollment before using staff tools.
 
-The full product brief still calls for features that are **not implemented yet**: phone/SMS authentication, verified student eligibility, polls, video/voice uploads, quote reposts, editable replies, controlled identity changes, story publishing and expiry, private and community-specific feeds, anonymous private messaging, block/mute controls, advanced audience controls, appeals, push notifications, account deletion and active-session management, and expanded settings/help/legal pages.
+The full product brief still calls for features that are **not implemented yet**: phone/SMS authentication, verified student eligibility, video/voice posts and message attachments, controlled identity changes, story publishing and expiry, private and community-specific feeds, message replies/reactions, typing and online indicators, message reports, advanced audience controls, appeals, push notifications, account deletion and active-session management, and expanded settings/help/legal pages.
 
 Do not advertise those features as available or treat this foundation as production-ready until those flows and live access-control tests have been completed.

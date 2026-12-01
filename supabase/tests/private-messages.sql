@@ -1,0 +1,179 @@
+\echo 'Checking private message requests, conversations and access'
+insert into auth.users(id, raw_user_meta_data) values
+('b4b4b4b4-b4b4-44b4-84b4-b4b4b4b4b4b4', '{"school":"Message test campus"}'),
+('c5c5c5c5-c5c5-45c5-85c5-c5c5c5c5c5c5', '{"school":"Message test campus"}'),
+('d6d6d6d6-d6d6-46d6-86d6-d6d6d6d6d6d6', '{"school":"Message test campus"}');
+
+set role authenticated;
+set request.jwt.claim.sub = 'b4b4b4b4-b4b4-44b4-84b4-b4b4b4b4b4b4';
+insert into public.account_preferences(user_id, message_permission)
+values (auth.uid(), 'none');
+
+set request.jwt.claim.sub = 'c5c5c5c5-c5c5-45c5-85c5-c5c5c5c5c5c5';
+do $$
+declare denied boolean := false;
+begin
+  begin
+    perform public.request_private_message(
+      'b4b4b4b4-b4b4-44b4-84b4-b4b4b4b4b4b4',
+      'This request should be denied.'
+    );
+  exception when raise_exception then denied := true;
+  end;
+  if not denied then raise exception 'A student bypassed message permissions set to none'; end if;
+end $$;
+
+set request.jwt.claim.sub = 'b4b4b4b4-b4b4-44b4-84b4-b4b4b4b4b4b4';
+update public.account_preferences set message_permission = 'everyone'
+where user_id = auth.uid();
+
+set request.jwt.claim.sub = 'c5c5c5c5-c5c5-45c5-85c5-c5c5c5c5c5c5';
+select (public.request_private_message(
+  'b4b4b4b4-b4b4-44b4-84b4-b4b4b4b4b4b4',
+  'Hello from an anonymous campus account.'
+)->>'request_id') as request_id \gset
+set app.test_message_request_id = :'request_id';
+do $$
+begin
+  if (public.request_private_message(
+      'b4b4b4b4-b4b4-44b4-84b4-b4b4b4b4b4b4',
+      'This duplicate must not create another request.'
+    )->>'already_sent')::boolean is distinct from true then
+    raise exception 'A duplicate pending request created another request';
+  end if;
+  if exists(select 1 from public.private_messages) then
+    raise exception 'The first message was exposed before the recipient accepted';
+  end if;
+  if exists(select 1 from public.private_conversations) then
+    raise exception 'A conversation started before the message request was accepted';
+  end if;
+  if not exists(select 1 from public.private_message_requests
+      where id = current_setting('app.test_message_request_id')::uuid and sender_id = auth.uid()) then
+    raise exception 'The sender could not review their pending request';
+  end if;
+end $$;
+
+set request.jwt.claim.sub = 'b4b4b4b4-b4b4-44b4-84b4-b4b4b4b4b4b4';
+select conversation_id as accepted_conversation_id
+from public.respond_private_message_request(current_setting('app.test_message_request_id')::uuid, true)
+  as conversation_id \gset
+set app.test_conversation_id = :'accepted_conversation_id';
+do $$
+begin
+  if (select count(*) from public.private_messages
+      where conversation_id = current_setting('app.test_conversation_id')::uuid
+        and sender_id = 'c5c5c5c5-c5c5-45c5-85c5-c5c5c5c5c5c5'
+        and body = 'Hello from an anonymous campus account.') <> 1 then
+    raise exception 'Accepting the request did not deliver its opening message';
+  end if;
+  if (select status from public.private_message_requests
+      where id = current_setting('app.test_message_request_id')::uuid) <> 'accepted' then
+    raise exception 'The recipient decision was not saved';
+  end if;
+  if (select count(*) from public.notifications
+      where recipient_id = auth.uid() and kind = 'message_request'
+        and private_message_request_id = current_setting('app.test_message_request_id')::uuid) <> 1 then
+    raise exception 'The recipient did not receive a message-request notification';
+  end if;
+  if (select unread_count from public.list_private_conversations()
+      where conversation_id = current_setting('app.test_conversation_id')::uuid) <> 0 then
+    raise exception 'Accepting a request left its already-read opening message unread';
+  end if;
+end $$;
+
+set request.jwt.claim.sub = 'c5c5c5c5-c5c5-45c5-85c5-c5c5c5c5c5c5';
+do $$
+begin
+  if (select count(*) from public.private_messages
+      where conversation_id = current_setting('app.test_conversation_id')::uuid) <> 1 then
+    raise exception 'A conversation member cannot read its messages';
+  end if;
+  if (select count(*) from public.private_message_requests
+      where recipient_id = 'd6d6d6d6-d6d6-46d6-86d6-d6d6d6d6d6d6') <> 0 then
+    raise exception 'A student could read another student''s private requests';
+  end if;
+  if exists(select 1 from public.private_messages
+      where id = (select id from public.private_messages limit 1)
+        and conversation_id <> current_setting('app.test_conversation_id')::uuid) then
+    raise exception 'A student could access messages outside their conversation';
+  end if;
+end $$;
+
+select public.send_private_message(
+  current_setting('app.test_conversation_id')::uuid,
+  'A second, private message.'
+) as second_message_id \gset
+set app.test_second_message_id = :'second_message_id';
+set request.jwt.claim.sub = 'b4b4b4b4-b4b4-44b4-84b4-b4b4b4b4b4b4';
+do $$
+begin
+  if (select unread_count from public.list_private_conversations()
+      where conversation_id = current_setting('app.test_conversation_id')::uuid) <> 1 then
+    raise exception 'A new message did not increase the recipient unread count';
+  end if;
+  if (select count(*) from public.notifications
+      where recipient_id = auth.uid() and kind = 'message'
+        and private_conversation_id = current_setting('app.test_conversation_id')::uuid) <> 1 then
+    raise exception 'The recipient did not receive a new-message notification';
+  end if;
+  begin
+    perform public.delete_private_message(current_setting('app.test_second_message_id')::uuid);
+    raise exception 'A recipient deleted another student''s message';
+  exception when raise_exception then
+    if sqlerrm = 'A recipient deleted another student''s message' then raise; end if;
+  end;
+end $$;
+select public.mark_private_conversation_read(current_setting('app.test_conversation_id')::uuid);
+do $$
+begin
+  if (select unread_count from public.list_private_conversations()
+      where conversation_id = current_setting('app.test_conversation_id')::uuid) <> 0 then
+    raise exception 'Marking a conversation read did not update unread state';
+  end if;
+end $$;
+
+set request.jwt.claim.sub = 'c5c5c5c5-c5c5-45c5-85c5-c5c5c5c5c5c5';
+select public.delete_private_message(current_setting('app.test_second_message_id')::uuid);
+do $$
+begin
+  if not exists(select 1 from public.private_messages
+      where id = current_setting('app.test_second_message_id')::uuid
+        and body is null and deleted_at is not null) then
+    raise exception 'Deleting a message did not hide its content for both members';
+  end if;
+end $$;
+
+set request.jwt.claim.sub = 'b4b4b4b4-b4b4-44b4-84b4-b4b4b4b4b4b4';
+update public.account_preferences set message_permission = 'following'
+where user_id = auth.uid();
+set request.jwt.claim.sub = 'd6d6d6d6-d6d6-46d6-86d6-d6d6d6d6d6d6';
+do $$
+declare denied boolean := false;
+begin
+  begin
+    perform public.request_private_message(
+      'b4b4b4b4-b4b4-44b4-84b4-b4b4b4b4b4b4',
+      'Follow first.'
+    );
+  exception when raise_exception then denied := true;
+  end;
+  if not denied then raise exception 'A student bypassed follow-only message permissions'; end if;
+end $$;
+insert into public.follows(follower_id, following_id)
+values (auth.uid(), 'b4b4b4b4-b4b4-44b4-84b4-b4b4b4b4b4b4');
+select (public.request_private_message(
+  'b4b4b4b4-b4b4-44b4-84b4-b4b4b4b4b4b4',
+  'Now I can request a conversation.'
+)->>'request_id') as declined_request_id \gset
+set app.test_declined_request_id = :'declined_request_id';
+set request.jwt.claim.sub = 'b4b4b4b4-b4b4-44b4-84b4-b4b4b4b4b4b4';
+select public.respond_private_message_request(current_setting('app.test_declined_request_id')::uuid, false);
+do $$
+begin
+  if (select status from public.private_message_requests
+      where id = current_setting('app.test_declined_request_id')::uuid) <> 'declined' then
+    raise exception 'Declining a request did not save the decision';
+  end if;
+end $$;
+reset role;
+\echo 'Private message request and ownership assertions passed'

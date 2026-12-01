@@ -240,6 +240,57 @@ try {
   checked(await b.client.from("likes").insert({ post_id: post.id, user_id: b.id }), "Like with notifications disabled");
   assert.equal(checked(await a.client.from("notifications").select("id").eq("recipient_id", a.id).eq("kind", "like"), "Verify disabled like notifications").length, notificationsBeforeDisabledLike);
   pass("notification settings are saved and enforced by the database trigger");
+
+  const otherProfile = profiles.find((profile) => profile.id === b.id);
+  const safetyPost = checked(await b.client.from("posts").insert({
+    author_id: b.id, body: `Temporary mute verification ${randomUUID()}`,
+  }).select("id").single(), "Create temporary mute post");
+  const mutedReply = checked(await b.client.from("comments").insert({
+    post_id: uiPost.id, author_id: b.id, body: "Temporary reply hidden by mute.",
+  }).select("id").single(), "Create temporary mute reply");
+  await browser.navigate(`/profile/${otherProfile.username}`);
+  await browser.waitFor("document.querySelector('[data-testid=\"button-toggle-mute-profile\"]') !== null", "profile safety actions");
+  await browser.evaluate("document.querySelector('[data-testid=\"button-toggle-mute-profile\"]').click()");
+  await browser.waitFor("document.querySelector('[data-testid=\"button-toggle-mute-profile\"]')?.textContent.includes('Unmute')", "mute action saved");
+  assert.equal(checked(await a.client.from("posts").select("id").eq("id", safetyPost.id), "Muted feed visibility").length, 0);
+  assert.equal(checked(await a.client.from("comments").select("id").eq("id", mutedReply.id), "Muted reply visibility").length, 0);
+  assert.equal(checked(await b.client.from("comments").select("id").eq("id", mutedReply.id), "Mute does not hide a student's own reply").length, 1);
+  assert.equal(checked(await guest.from("posts").select("id").eq("id", safetyPost.id), "Mute does not hide posts for other students").length, 1);
+  assert.equal(checked(await a.client.from("notifications").select("id").eq("recipient_id", a.id).eq("actor_id", b.id).eq("post_id", uiPost.id), "Muted notification visibility").length, 0);
+  assert.equal(checked(await a.client.rpc("my_safety_list", { relationship_kind: "muted" }), "Read private mute list")[0]?.profile_id, b.id);
+  await browser.navigate("/settings/privacy");
+  await browser.waitFor(`document.querySelector('[data-testid="row-muted-account-${b.id}"]') !== null`, "manage muted accounts");
+  pass("profile mute control, feed/reply/notification filtering, and private mute list");
+
+  if (process.env.RUN_RESPONSIVE_AUDIT) {
+    const directory = `generated-artifacts/responsive-audit/${process.env.RUN_RESPONSIVE_AUDIT}`;
+    await mkdir(directory, { recursive: true });
+    for (const width of [320, 390, 768, 1280]) {
+      await browser.send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: width <= 680 });
+      await browser.navigate("/settings/privacy");
+      await browser.waitFor(`document.querySelector('[data-testid="row-muted-account-${b.id}"]') !== null`, "populated privacy safety lists");
+      const layout = await browser.evaluate(`(() => {
+        const row=document.querySelector('[data-testid="row-muted-account-${b.id}"]');
+        const action=row?.querySelector('button');
+        const bounds=action?.getBoundingClientRect();
+        return {
+          overflow:document.documentElement.scrollWidth>innerWidth,
+          rowVisible:Boolean(row && row.checkVisibility()),
+          actionVisible:Boolean(bounds && bounds.width>=36 && bounds.height>=40 && bounds.left>=0 && bounds.right<=innerWidth)
+        };
+      })()`);
+      assert(!layout.overflow && layout.rowVisible && layout.actionVisible, `Muted-account list does not fit at ${width}px`);
+      const { data } = await browser.send("Page.captureScreenshot", { format: "jpeg", quality: 75 });
+      await writeFile(`${directory}/${width}-populated-safety-settings.jpg`, Buffer.from(data, "base64"));
+    }
+  }
+
+  await browser.navigate("/settings/privacy");
+  await browser.waitFor(`document.querySelector('[data-testid="row-muted-account-${b.id}"]') !== null`, "muted-account settings row");
+  await browser.evaluate(`document.querySelector('[data-testid="button-unmute-${b.id}"]').click()`);
+  await browser.waitFor(`document.querySelector('[data-testid="row-muted-account-${b.id}"]') === null`, "unmuted account removed from private list");
+  assert.equal(checked(await a.client.from("user_mutes").select("muted_id").eq("muted_id", b.id), "Unmute persistence").length, 0);
+
   if (process.env.RUN_RESPONSIVE_AUDIT) {
     checked(await a.client.from("profiles").update({
       display_name: "TemporaryStudentName01234567890123456789",
@@ -266,6 +317,33 @@ try {
       assert(fits, `Signed-in layout overflow at ${width}px`);
     }
   }
+
+  checked(await b.client.from("follows").delete().eq("follower_id", b.id).eq("following_id", a.id), "Prepare pending request for block test");
+  const pendingRequest = checked(await b.client.from("follow_requests")
+    .insert({ requester_id: b.id, target_id: a.id }).select("id").single(), "Create pending request for block test");
+  await browser.navigate(`/profile/${otherProfile.username}`);
+  await browser.waitFor("document.querySelector('[data-testid=\"button-block-profile\"]') !== null", "profile block control");
+  await browser.evaluate("window.confirm = () => true; document.querySelector('[data-testid=\"button-block-profile\"]').click()");
+  await browser.waitFor("location.pathname === '/' && document.querySelector('button[aria-label=\"Create post\"]') !== null", "blocked profile returns to feed");
+  assert.equal(checked(await a.client.rpc("is_blocked_between", { target_profile_id: b.id }), "Block visibility for blocker"), true);
+  assert.equal(checked(await b.client.rpc("is_blocked_between", { target_profile_id: a.id }), "Block visibility for blocked student"), true);
+  assert.equal(checked(await a.client.from("follows").select("follower_id").eq("following_id", b.id).eq("follower_id", b.id), "Block removes follow").length, 0);
+  assert.equal(checked(await b.client.from("follow_requests").select("id").eq("id", pendingRequest.id), "Block removes pending request").length, 0);
+  assert.equal(checked(await a.client.from("posts").select("id").eq("author_id", b.id), "Block hides target feed").length, 0);
+  await browser.navigate("/settings/privacy");
+  await browser.waitFor(`document.querySelector('[data-testid="row-blocked-account-${b.id}"]') !== null`, "manage blocked accounts");
+  await browser.evaluate(`document.querySelector('[data-testid="button-unblock-${b.id}"]').click()`);
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  const blocksAfterUnblock = checked(await a.client.rpc("my_safety_list", { relationship_kind: "blocked" }), "Unblock persistence");
+  const unblockUi = await browser.evaluate(`(() => ({
+    rowVisible:Boolean(document.querySelector('[data-testid="row-blocked-account-${b.id}"]')),
+    error:document.querySelector('[data-testid="section-blocked-accounts"] [role="alert"]')?.textContent || ''
+  }))()`);
+  if (blocksAfterUnblock.length || unblockUi.rowVisible) {
+    throw new Error(`Unblock verification failed (database still blocked=${blocksAfterUnblock.length > 0}, row still visible=${unblockUi.rowVisible}, message=${unblockUi.error || "none"}).`);
+  }
+  pass("mutual block enforcement, follow/request cleanup, and unblock controls");
+
   await browser.navigate("/");
   await browser.waitFor(`document.getElementById('post-${uiPost.id}') !== null`, "feed render");
   await browser.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
