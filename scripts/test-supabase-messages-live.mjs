@@ -116,12 +116,31 @@ try {
   await browser.waitFor(`document.querySelector('[data-testid="private-message-${firstMessage.id}"]') !== null`, "opening message in thread");
 
   const reply = `A private reply from the recipient ${randomUUID()}`;
+  await browser.evaluate(`document.querySelector('[data-testid="message-reply-${firstMessage.id}"]').click()`);
+  await browser.waitFor("document.querySelector('.message-replying strong')?.innerText.includes('Replying to')", "reply composer context");
   await browser.fill("#private-message-draft", reply);
   await browser.evaluate("document.querySelector('form.message-composer').requestSubmit()");
   await browser.waitFor(`Array.from(document.querySelectorAll('.message-bubble')).some(node => node.textContent.includes(${JSON.stringify(reply)}))`, "reply sent from the conversation");
-  const messages = checked(await sender.client.from("private_messages").select("id,sender_id,body")
+  const replyMessage = checked(await owner.client.from("private_messages").select("id,sender_id,body,reply_to_id")
+    .eq("conversation_id", conversationId).eq("body", reply).single(), "Verify the private reply");
+  assert.equal(replyMessage.reply_to_id, firstMessage.id, "The reply was not linked to the selected message.");
+  const messages = checked(await sender.client.from("private_messages").select("id,sender_id,body,reply_to_id")
     .eq("conversation_id", conversationId).order("created_at"), "Check messages for the other member");
-  assert(messages.some((item) => item.body === reply && item.sender_id === owner.id), "The reply was not visible to the other conversation member.");
+  assert(messages.some((item) => item.body === reply && item.sender_id === owner.id && item.reply_to_id === firstMessage.id),
+    "The other participant did not receive the linked reply.");
+  await browser.evaluate(`document.querySelector('[data-testid="message-reaction-menu-${replyMessage.id}"]').click()`);
+  await browser.waitFor("document.querySelector('[aria-label=\"Choose a message reaction\"]') !== null", "message reaction choices");
+  await browser.evaluate(`document.querySelector('[data-message-reaction="${replyMessage.id}"][data-emoji="💛"]').click()`);
+  await browser.waitFor(`document.querySelector('[data-testid="private-message-${replyMessage.id}"] .message-reactions button[data-emoji="💛"]')?.getAttribute('aria-pressed') === 'true'`, "saved private-message reaction");
+  const ownerReactions = checked(await owner.client.rpc("list_private_message_reactions", { target_message_ids: [replyMessage.id] }), "Read own message reaction");
+  const senderReactions = checked(await sender.client.rpc("list_private_message_reactions", { target_message_ids: [replyMessage.id] }), "Read participant message reaction");
+  assert.equal(ownerReactions[0]?.reaction_count, 1);
+  assert.equal(ownerReactions[0]?.viewer_reacted, true);
+  assert.equal(senderReactions[0]?.viewer_reacted, false);
+  const outsiderReactions = checked(await other.client.rpc("list_private_message_reactions", { target_message_ids: [replyMessage.id] }), "Check outsider reaction privacy");
+  assert.equal(outsiderReactions.length, 0, "An outsider could read private-message reaction state.");
+  const outsiderReaction = await other.client.rpc("toggle_private_message_reaction", { target_message_id: replyMessage.id, target_emoji: "👀" });
+  assert.equal(outsiderReaction.error?.code, "P0001", "An outsider reacted to a private message.");
   const privateConversations = checked(await sender.client.rpc("list_private_conversations"), "Read the sender's conversation list");
   assert.equal(Number(privateConversations.find((item) => item.conversation_id === conversationId)?.unread_count), 1,
     "A new message did not update the unread count.");
@@ -158,7 +177,7 @@ try {
   assert.equal(deniedAfterSetting.error?.code, "P0001", "Follow-only message permission was bypassed.");
   assert.equal(browser.exceptions.length, 0, "Private messaging produced a browser exception.");
   assert.equal(browser.serverErrors.length, 0, "Private messaging returned a server error.");
-  console.log("PASS privacy-controlled requests, recipient acceptance, private conversations, unread/notification state, and responsive layouts.");
+  console.log("PASS privacy-controlled requests, recipient acceptance, linked replies, private reactions, unread/notification state, and responsive layouts.");
 } finally {
   await browser?.close().catch(() => { cleanupFailed = true; });
   await Promise.all(students.map((student) => student.client.auth.signOut().catch(() => {})));

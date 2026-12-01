@@ -25,6 +25,7 @@ const serviceKey = keys.find((key) => key.name === "service_role")?.api_key;
 assert(serviceKey, "No operator key is available for community-test cleanup.");
 const service = createClient(url, serviceKey, options);
 const students = [];
+const privateMediaPaths = [];
 let browser;
 
 function checked(result, label) {
@@ -144,11 +145,86 @@ try {
   await browser.navigate(`/communities/${slug}`);
   await browser.waitFor(`document.body.innerText.includes(${JSON.stringify(thought)})`, "public community post visibility");
   assert(await browser.evaluate(`document.body.innerText.includes(${JSON.stringify(pollQuestion)})`), "Public community poll was not visible.");
+
+  await browser.close();
+  browser = await openPreviewBrowser(process.env.TEST_APP_URL || "http://localhost:80");
+  await login(creator);
+  await browser.navigate("/communities");
+  await browser.evaluate("Array.from(document.querySelectorAll('button')).find(button=>button.textContent.includes('Start a circle'))?.click()");
+  await browser.waitFor("document.querySelector('input[placeholder=\"Late-night study lounge\"]') !== null", "community creation form");
+  const privateSlug = `private-circle-${suffix}`;
+  await browser.fill('input[placeholder="Late-night study lounge"]', "Private Circle Test");
+  await browser.fill('input[placeholder="late-night-study"]', privateSlug);
+  await browser.fill('textarea[placeholder="A place to share notes, questions, and late-night wins."]', "Only approved people should see this feed.");
+  await browser.evaluate("(() => { const select=document.querySelector('select[aria-label=\"Community visibility\"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(select,'private'); select.dispatchEvent(new Event('change',{bubbles:true})); })()");
+  await browser.evaluate("document.querySelector('form').requestSubmit()");
+  await browser.waitFor(`location.pathname === ${JSON.stringify(`/communities/${privateSlug}`)}`, "private community page");
+  await browser.waitFor("document.body.innerText.includes('Use the floating + button to post to this circle.')", "private community composer context");
+  const privateCommunity = checked(await creator.client.from("communities").select("id,visibility").eq("slug", privateSlug).single(), "Read private community");
+  assert.equal(privateCommunity.visibility, "private", "The private visibility choice was not saved.");
+  const privateThought = `Members only ${suffix}`;
+  await makePost(privateThought);
+  const privatePost = checked(await service.from("posts").select("id,community_id").eq("body", privateThought).single(), "Read private post");
+  assert.equal(privatePost.community_id, privateCommunity.id);
+
+  await browser.close();
+  browser = await openPreviewBrowser(process.env.TEST_APP_URL || "http://localhost:80");
+  await login(member);
+  await browser.navigate(`/communities/${privateSlug}`);
+  await browser.waitFor("Array.from(document.querySelectorAll('button')).some(button=>button.textContent.includes('Request to join'))", "private join request control");
+  assert(!(await browser.evaluate(`document.body.innerText.includes(${JSON.stringify(privateThought)})`)), "A non-member saw a private community post.");
+  assert.equal(checked(await member.client.from("posts").select("id").eq("id", privatePost.id), "Check pending member feed").length, 0);
+  await browser.evaluate("Array.from(document.querySelectorAll('button')).find(button=>button.textContent.includes('Request to join')).click()");
+  await browser.waitFor("Array.from(document.querySelectorAll('button')).some(button=>button.textContent.includes('Cancel request'))", "pending membership request");
+
+  await browser.close();
+  browser = await openPreviewBrowser(process.env.TEST_APP_URL || "http://localhost:80");
+  await login(creator);
+  await browser.navigate(`/communities/${privateSlug}`);
+  await browser.waitFor("Array.from(document.querySelectorAll('button')).some(button=>button.textContent.includes('Approve'))", "moderator join requests");
+  await browser.evaluate("Array.from(document.querySelectorAll('button')).find(button=>button.textContent.includes('Approve')).click()");
+  await browser.waitFor("!Array.from(document.querySelectorAll('button')).some(button=>button.textContent.includes('Approve'))", "approved membership request");
+  await browser.close();
+  browser = await openPreviewBrowser(process.env.TEST_APP_URL || "http://localhost:80");
+  await login(member);
+  await browser.navigate(`/communities/${privateSlug}`);
+  await browser.waitFor(`document.body.innerText.includes(${JSON.stringify(privateThought)})`, "approved private member feed");
+  const privatePollQuestion = `Private poll ${suffix}?`;
+  await makePost(privatePollQuestion, true);
+  const privatePoll = checked(await service.from("posts").select("id,community_id")
+    .eq("body", privatePollQuestion).single(), "Read private poll");
+  assert.equal(privatePoll.community_id, privateCommunity.id);
+  assert.equal(checked(await outsider.client.rpc("get_poll_details", { target_post_ids: [privatePoll.id] }), "Check private poll isolation").length, 0);
+
+  for (const width of [320, 768, 1280]) {
+    await browser.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width < 768 });
+    await sleep(150);
+    const layout = await browser.evaluate("({ viewport: document.documentElement.clientWidth, page: document.documentElement.scrollWidth })");
+    assert(layout.page <= layout.viewport + 1, `Private community page overflowed at ${width}px.`);
+    if (width === 320 || width === 1280) {
+      const { data } = await browser.send("Page.captureScreenshot", { format: "jpeg", quality: 75 });
+      await writeFile(`${screenshots}/${width}-private-feed.jpg`, Buffer.from(data, "base64"));
+    }
+  }
+
+  const privateImagePath = `${privateCommunity.id}/${member.id}/${randomUUID()}.jpg`;
+  const imageBytes = new Uint8Array([255, 216, 255, 217]);
+  checked(await member.client.storage.from("private-community-media").upload(privateImagePath, new Blob([imageBytes], { type: "image/jpeg" })), "Upload private community image");
+  privateMediaPaths.push(privateImagePath);
+  const memberImage = checked(await member.client.storage.from("private-community-media").createSignedUrl(privateImagePath, 60), "Open private community image");
+  assert(memberImage.signedUrl, "An approved member did not receive a protected image link.");
+  const outsiderImage = await outsider.client.storage.from("private-community-media").createSignedUrl(privateImagePath, 60);
+  assert(outsiderImage.error, "A non-member received a private community image link.");
+  assert.equal(checked(await outsider.client.from("posts").select("id").eq("community_id", privateCommunity.id), "Read private community posts").length, 0);
   assert.deepEqual(browser.exceptions, [], "The community page raised a browser exception.");
   assert.deepEqual(browser.serverErrors, [], "The community page returned a server error.");
-  console.log("PASS public community creation, moderator rules, membership, targeted posts and polls, public reading, and responsive layouts.");
+  console.log("PASS public and private communities, approval requests, private posts/polls/media, and responsive layouts.");
 } finally {
   if (browser) await browser.close();
+  if (privateMediaPaths.length) {
+    const { error } = await service.storage.from("private-community-media").remove(privateMediaPaths);
+    if (error) console.error(`Cleanup failed for temporary private community media: ${error.message}`);
+  }
   for (const student of students) {
     const { error } = await service.auth.admin.deleteUser(student.id);
     if (error) console.error(`Cleanup failed for temporary community student ${student.id}: ${error.message}`);

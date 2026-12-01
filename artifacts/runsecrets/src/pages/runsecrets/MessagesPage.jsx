@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { FiArrowLeft, FiCheck, FiMessageCircle, FiSearch, FiSend, FiTrash2, FiX } from "react-icons/fi";
+import { FiArrowLeft, FiCheck, FiCornerUpLeft, FiMessageCircle, FiSearch, FiSend, FiSmile, FiTrash2, FiX } from "react-icons/fi";
 import Avatar from "../../components/runsecrets/Avatar";
 import { useSession } from "../../hooks/runsecrets";
 import {
@@ -13,9 +13,11 @@ import {
   useRequestPrivateMessage,
   useRespondPrivateMessageRequest,
   useSendPrivateMessage,
+  useTogglePrivateMessageReaction,
 } from "../../hooks/runsecrets";
 
 const shortDate = (value) => value ? new Date(value).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+const MESSAGE_REACTIONS = ["💛", "😂", "😮", "😢", "🙌", "👀"];
 
 export default function MessagesPage() {
   const { conversationId } = useParams();
@@ -29,10 +31,13 @@ export default function MessagesPage() {
   const respond = useRespondPrivateMessageRequest();
   const request = useRequestPrivateMessage();
   const send = useSendPrivateMessage();
+  const react = useTogglePrivateMessageReaction();
   const remove = useDeletePrivateMessage();
   const markRead = useMarkPrivateConversationRead();
   const messageQuery = usePrivateMessages(conversationId);
   const [messageBody, setMessageBody] = useState("");
+  const [replyTo, setReplyTo] = useState(null);
+  const [reactionMenuId, setReactionMenuId] = useState("");
   const [composerError, setComposerError] = useState("");
   const [notice, setNotice] = useState("");
   const [tab, setTab] = useState(searchParams.get("tab") === "requests" ? "requests" : "inbox");
@@ -66,6 +71,11 @@ export default function MessagesPage() {
     listEnd.current?.scrollIntoView({ block: "end" });
   }, [conversationId, messages.at(-1)?.id]);
 
+  useEffect(() => {
+    setReplyTo(null);
+    setReactionMenuId("");
+  }, [conversationId]);
+
   const submitRequest = async (event) => {
     event.preventDefault();
     setComposerError("");
@@ -92,10 +102,21 @@ export default function MessagesPage() {
     if (!messageBody.trim() || !conversationId) return;
     setComposerError("");
     try {
-      await send.mutateAsync({ conversationId, body: messageBody.trim() });
+      await send.mutateAsync({ conversationId, body: messageBody.trim(), replyToId: replyTo?.id || null });
       setMessageBody("");
+      setReplyTo(null);
     } catch (error) {
       setComposerError(error?.message || "Your message could not be sent. The draft is still here.");
+    }
+  };
+
+  const toggleReaction = async (messageId, emoji) => {
+    setComposerError("");
+    try {
+      await react.mutateAsync({ messageId, emoji });
+      setReactionMenuId("");
+    } catch (error) {
+      setComposerError(error?.message || "That reaction could not be saved.");
     }
   };
 
@@ -138,17 +159,51 @@ export default function MessagesPage() {
         {!messageQuery.isLoading && !messageQuery.error && !visibleMessages.length && <p className="messages-empty">{search ? "No messages match that search." : "This is the start of your private conversation."}</p>}
         {visibleMessages.map((item) => {
           const mine = item.sender_id === profile?.id;
+          const replySender = item.reply_to?.sender_id === profile?.id ? "You" : conversation?.other_display_name || conversation?.other_username || "Student";
           return <article key={item.id} data-testid={`private-message-${item.id}`} className={`message-line ${mine ? "mine" : "theirs"}`}>
             <div className="message-bubble">
               {!mine && <p className="message-author">{item.sender?.display_name || item.sender?.username}</p>}
+              {item.reply_to_id && <button type="button" className="message-reply-preview"
+                onClick={() => document.getElementById(`private-message-${item.reply_to_id}`)?.scrollIntoView({ behavior: "smooth", block: "center" })}
+                aria-label="Jump to the message this reply refers to">
+                <strong>{replySender}</strong>
+                <span>{item.reply_to?.deleted_at ? "Message deleted" : item.reply_to?.body || "Original message"}</span>
+              </button>}
               <p className={item.deleted_at ? "message-deleted" : "whitespace-pre-wrap break-words"}>{item.deleted_at ? "Message deleted" : item.body}</p>
               <div className="message-meta"><time dateTime={item.created_at}>{shortDate(item.created_at)}</time>{mine && !item.deleted_at && <button type="button" aria-label="Delete message" title="Delete for both students" disabled={remove.isPending} onClick={() => deleteMessage(item.id)}><FiTrash2/></button>}</div>
+              {!item.deleted_at && <>
+                {item.reactions?.length > 0 && <div className="message-reactions" aria-label="Message reactions">
+                  {item.reactions.map((reaction) => <button type="button" key={reaction.emoji}
+                    aria-pressed={reaction.viewerReacted} data-message-reaction={item.id} data-emoji={reaction.emoji}
+                    disabled={react.isPending} onClick={() => toggleReaction(item.id, reaction.emoji)}>
+                    <span>{reaction.emoji}</span><span>{reaction.count}</span>
+                  </button>)}
+                </div>}
+                <div className="message-actions">
+                  <button type="button" data-testid={`message-reply-${item.id}`} onClick={() => { setReplyTo(item); setComposerError(""); }}>
+                    <FiCornerUpLeft aria-hidden="true"/> Reply
+                  </button>
+                  <button type="button" data-testid={`message-reaction-menu-${item.id}`} aria-expanded={reactionMenuId === item.id}
+                    onClick={() => setReactionMenuId((current) => current === item.id ? "" : item.id)}>
+                    <FiSmile aria-hidden="true"/> React
+                  </button>
+                </div>
+                {reactionMenuId === item.id && <div role="group" aria-label="Choose a message reaction" className="message-reaction-picker">
+                  {MESSAGE_REACTIONS.map((emoji) => <button type="button" key={emoji} data-message-reaction={item.id} data-emoji={emoji}
+                    aria-label={`React ${emoji}`} disabled={react.isPending} onClick={() => toggleReaction(item.id, emoji)}>{emoji}</button>)}
+                </div>}
+              </>}
             </div>
           </article>;
         })}
         <div ref={listEnd}/>
       </div>}
       {conversation && <form onSubmit={submitMessage} className="message-composer">
+        {replyTo && <div className="message-replying">
+          <div><strong>Replying to {replyTo.sender_id === profile?.id ? "your message" : conversation.other_display_name || conversation.other_username}</strong>
+            <span>{replyTo.body}</span></div>
+          <button type="button" aria-label="Cancel reply" onClick={() => setReplyTo(null)}><FiX/></button>
+        </div>}
         <label className="sr-only" htmlFor="private-message-draft">Write a private message</label>
         <textarea id="private-message-draft" value={messageBody} maxLength={4000} rows={2} onChange={(event) => setMessageBody(event.target.value)}
           placeholder="Write a private message…" className="field min-h-12 min-w-0 flex-1 resize-y px-3 py-2.5 text-sm"/>

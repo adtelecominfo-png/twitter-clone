@@ -61,7 +61,8 @@ try {
   await signInInBrowser(students[0]);
   await browser.evaluate("document.querySelector('button[aria-label=\"Create post\"]').click()");
   await browser.waitFor("document.querySelector('dialog.compose-dialog[open] textarea[aria-label=\"Write your post\"]') !== null", "poll composer");
-  await browser.fill('textarea[aria-label="Write your post"]', "Which campus snack wins? Pick your favorite.");
+  const pollQuestion = `Which campus snack wins ${randomUUID()}?`;
+  await browser.fill('textarea[aria-label="Write your post"]', pollQuestion);
   await browser.evaluate(`(() => {
     const select=document.querySelector('select[aria-label="Post category"]');
     select.value='poll';
@@ -76,8 +77,8 @@ try {
     select.dispatchEvent(new Event('change',{bubbles:true}));
   })()`);
   await browser.evaluate("document.querySelector('button[aria-label=\"Publish post\"]').click()");
-  await browser.waitFor("document.querySelector('[data-testid^=\"poll-widget-\"]') !== null", "poll published in the home feed");
-  const postId = await browser.evaluate(`document.querySelector('[data-testid^="poll-widget-"]').getAttribute('data-testid').slice('poll-widget-'.length)`);
+  await browser.waitFor(`Array.from(document.querySelectorAll('article[id^="post-"]')).some(card=>card.innerText.includes(${JSON.stringify(pollQuestion)})&&card.querySelector('[data-testid^="poll-widget-"]'))`, "poll published in the home feed");
+  const postId = await browser.evaluate(`(() => { const card=Array.from(document.querySelectorAll('article[id^="post-"]')).find(item=>item.innerText.includes(${JSON.stringify(pollQuestion)})); return card?.querySelector('[data-testid^="poll-widget-"]')?.getAttribute('data-testid').slice('poll-widget-'.length); })()`);
   assert.match(postId, /^[0-9a-f-]{36}$/i, "The composer did not publish a real poll post.");
   await browser.waitFor(`document.querySelector('[data-testid="poll-widget-${postId}"]')?.dataset.pollState === 'voting'`, "unvoted poll controls");
   assert.equal(await browser.evaluate(`document.querySelector('[data-testid="poll-widget-${postId}"]').innerText.includes('votes')`), false,
@@ -94,8 +95,10 @@ try {
   await browser.evaluate(`document.querySelector('input[name="poll-${postId}"]').click()`);
   await browser.evaluate(`document.querySelector('[data-testid="poll-submit-${postId}"]').click()`);
   await browser.waitFor(`document.querySelector('[data-testid="poll-widget-${postId}"]')?.dataset.pollState === 'results'`, "vote results after submission");
-  assert(await browser.evaluate(`document.querySelector('[data-testid="poll-widget-${postId}"] .poll-meta').innerText.includes('2 votes')`),
-    "The poll did not show the correct aggregate count after voting.");
+  const renderedCount = await browser.evaluate(`document.querySelector('[data-testid="poll-widget-${postId}"] .poll-meta')?.innerText || ''`);
+  const verifiedRows = checked(await a.client.rpc("get_poll_details", { target_post_ids: [postId] }), "Verify visible poll totals");
+  assert(renderedCount.includes('2 votes'),
+    `The poll did not show the correct aggregate count after voting (rendered=${JSON.stringify(renderedCount)}, totals=${JSON.stringify(verifiedRows.map(({total_votes,viewer_option_id})=>({total_votes,viewer_option_id})))}).`);
 
   await browser.evaluate(`document.querySelector('[data-testid="poll-change-${postId}"]').click()`);
   await browser.waitFor(`document.querySelector('[data-testid="poll-widget-${postId}"] [role="radiogroup"]') !== null`, "change-answer controls");

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Composer from "./Composer";
 
-export default function ComposeDialog({ open, quotePost = null, communityId = null, communityName = null, onClose }) {
+export default function ComposeDialog({ open, quotePost = null, communityId = null, communityName = null, communityVisibility = "public", onClose }) {
   const dialogRef = useRef(null);
   const [sending, setSending] = useState(false);
   const updateSending = useCallback((value) => setSending(value), []);
@@ -34,7 +34,7 @@ export default function ComposeDialog({ open, quotePost = null, communityId = nu
     onClick={(event) => { if (event.target === dialogRef.current) close(); }}
   >
     <div className="compose-dialog-panel">
-      <Composer open={open} quotePost={quotePost} communityId={communityId} communityName={communityName} onClose={close} onSendingChange={updateSending} onPublished={() => { setSending(false); dialogRef.current?.close(); }}/>
+      <Composer open={open} quotePost={quotePost} communityId={communityId} communityName={communityName} communityVisibility={communityVisibility} onClose={close} onSendingChange={updateSending} onPublished={() => { setSending(false); dialogRef.current?.close(); }}/>
     </div>
   </dialog>;
 }

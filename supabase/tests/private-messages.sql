@@ -105,6 +105,9 @@ select public.send_private_message(
 ) as second_message_id \gset
 set app.test_second_message_id = :'second_message_id';
 set request.jwt.claim.sub = 'b4b4b4b4-b4b4-44b4-84b4-b4b4b4b4b4b4';
+select public.toggle_private_message_reaction(
+  current_setting('app.test_second_message_id')::uuid, '💛'
+);
 do $$
 begin
   if (select unread_count from public.list_private_conversations()
@@ -130,8 +133,53 @@ begin
       where conversation_id = current_setting('app.test_conversation_id')::uuid) <> 0 then
     raise exception 'Marking a conversation read did not update unread state';
   end if;
+  if not exists(select 1 from public.list_private_message_reactions(
+        array[current_setting('app.test_second_message_id')::uuid])
+      where message_id = current_setting('app.test_second_message_id')::uuid
+        and emoji = '💛' and reaction_count = 1 and viewer_reacted) then
+    raise exception 'A participant could not read aggregate message reactions';
+  end if;
 end $$;
 
+select public.send_private_message_reply(
+  current_setting('app.test_conversation_id')::uuid,
+  'A reply tied to the earlier message.',
+  current_setting('app.test_second_message_id')::uuid
+) as reply_message_id \gset
+set app.test_reply_message_id = :'reply_message_id';
+set request.jwt.claim.sub = 'c5c5c5c5-c5c5-45c5-85c5-c5c5c5c5c5c5';
+do $$
+begin
+  if not exists(select 1 from public.private_messages
+      where id = current_setting('app.test_reply_message_id')::uuid
+        and reply_to_id = current_setting('app.test_second_message_id')::uuid) then
+    raise exception 'The private reply did not retain its parent message';
+  end if;
+  if not exists(select 1 from public.list_private_message_reactions(
+        array[current_setting('app.test_second_message_id')::uuid])
+      where emoji = '💛' and reaction_count = 1 and not viewer_reacted) then
+    raise exception 'The other participant did not see aggregate reaction state';
+  end if;
+end $$;
+select public.toggle_private_message_reaction(
+  current_setting('app.test_reply_message_id')::uuid, '😂'
+);
+set request.jwt.claim.sub = 'd6d6d6d6-d6d6-46d6-86d6-d6d6d6d6d6d6';
+do $$
+declare denied boolean := false;
+begin
+  if (select count(*) from public.list_private_message_reactions(
+      array[current_setting('app.test_second_message_id')::uuid])) <> 0 then
+    raise exception 'A non-member could inspect private message reactions';
+  end if;
+  begin
+    perform public.toggle_private_message_reaction(
+      current_setting('app.test_second_message_id')::uuid, '👀'
+    );
+  exception when raise_exception then denied := true;
+  end;
+  if not denied then raise exception 'A non-member reacted to a private message'; end if;
+end $$;
 set request.jwt.claim.sub = 'c5c5c5c5-c5c5-45c5-85c5-c5c5c5c5c5c5';
 select public.delete_private_message(current_setting('app.test_second_message_id')::uuid);
 do $$
@@ -140,6 +188,16 @@ begin
       where id = current_setting('app.test_second_message_id')::uuid
         and body is null and deleted_at is not null) then
     raise exception 'Deleting a message did not hide its content for both members';
+  end if;
+  if exists(select 1 from public.list_private_message_reactions(
+      array[current_setting('app.test_second_message_id')::uuid])) then
+    raise exception 'Deleting a message left its reactions behind';
+  end if;
+  if not exists(select 1 from public.private_messages reply
+      join public.private_messages parent on parent.id = reply.reply_to_id
+      where reply.id = current_setting('app.test_reply_message_id')::uuid
+        and parent.deleted_at is not null and parent.body is null) then
+    raise exception 'A reply did not preserve a safe deleted-message reference';
   end if;
 end $$;
 

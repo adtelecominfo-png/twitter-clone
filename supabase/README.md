@@ -65,7 +65,7 @@ The comment-thread migration adds direct parent links and server-maintained repl
 
 ## Current implementation scope
 
-The student site implements email sign-in, signup with generated identities, email-confirmation flow, password recovery, public feed and profiles, posts with image uploads and content warnings, anonymous single-choice polls, likes, editable replies, simple and quote reposts, private bookmarks, following, search, in-app notifications, community membership, text/image/video stories that expire after 24 hours, story reactions and private replies, private story-view counts, story reporting, profile settings, protected accounts with follow requests, block and mute controls, protected post images, private text-message requests and conversations, message privacy controls, notification preferences, and reduced-motion/accessibility preferences. The separate staff console adds MFA-gated report review, internal notes, assignments, temporary restrictions, post/reply/story visibility actions, staff roles, and audit history.
+The student site implements email sign-in, signup with generated identities, email-confirmation flow, password recovery, public feed and profiles, posts with image uploads and content warnings, anonymous single-choice polls, likes, editable replies, simple and quote reposts, private bookmarks, following, search, in-app notifications, public and moderator-approved private communities, community-specific posts and polls, protected community images, text/image/video stories that expire after 24 hours, story reactions and private replies, private story-view counts, story reporting, profile settings, protected accounts with follow requests, block and mute controls, protected post images, private text-message requests and conversations, message privacy controls, notification preferences, and reduced-motion/accessibility preferences. The separate staff console adds MFA-gated report review, internal notes, assignments, temporary restrictions, post/reply/story visibility actions, staff roles, and audit history.
 
 The account privacy migration adds `account_preferences`, `follow_requests`, private profile/post policies, and protected media storage. Apply it in timestamp order after the existing short-handle migration.
 
@@ -83,7 +83,11 @@ The account privacy migration adds `account_preferences`, `follow_requests`, pri
 
 `202612010013_story_submission_safeguards.sql` limits accounts to 20 stories per 24 hours and rejects email addresses in story text and captions.
 
-`202612010014_community_feeds_and_creation.sql` adds public community pages, moderator-managed descriptions and rules, community-targeted posts and polls, and membership checks for posting. Private communities are not enabled by this migration; do not mark one private without adding and testing all related content visibility policies.
+`202612010014_community_feeds_and_creation.sql` adds community pages, moderator-managed descriptions and rules, community-targeted posts and polls, and membership checks for posting.
+
+`202612010015_private_community_access.sql` adds public/private visibility, moderator-approved join requests, member-only community feeds and polls, private image storage, and membership privacy. It also prevents quoting private posts outside their circle. Existing public circles with posts cannot be converted to private because that content may already have been copied or exposed; private circles containing protected uploads cannot be made public without republishing those files with consent.
+
+`202612010016_private_message_replies_reactions.sql` adds in-conversation replies and a small set of reactions. Reply targets must be active messages in the same conversation; reactions are returned as counts and a per-viewer selection, never as participant identities. Deleted messages lose their reactions while replies keep a safe “message deleted” reference.
 
 ## Moderator and administrator access
 
@@ -93,6 +97,6 @@ The separate staff console is the `RUNSecrets Admin` artifact at `/runsecrets-ad
 
 Never grant the first administrator from browser code. Bootstrap an approved, confirmed Auth account through a trusted operator connection only after the MFA-gated database migration is applied. Verify password-only access remains denied. The first administrator must complete authenticator enrollment before using staff tools.
 
-The full product brief still calls for features that are **not implemented yet**: phone/SMS authentication, verified student eligibility, video/voice posts and private-message attachments, controlled identity changes, private and community-specific feeds, message replies/reactions, typing and online indicators, message reports, advanced audience controls, appeals, push notifications, account deletion and active-session management, and expanded settings/help/legal pages.
+The full product brief still calls for features that are **not implemented yet**: phone/SMS authentication, verified student eligibility, video/voice posts and private-message attachments, controlled identity changes, typing and online indicators, message reports, advanced audience controls, appeals, push notifications, account deletion and active-session management, and expanded settings/help/legal pages.
 
 Do not advertise those features as available or treat this foundation as production-ready until those flows and live access-control tests have been completed.

@@ -10,7 +10,7 @@ import { getActivityScore } from "../lib/post-metrics";
 export { isSupabaseConfigured };
 const SessionContext = createContext(null);
 const publicProfile = "id,username,display_name,avatar_seed,bio,school,created_at";
-const postFields = `id,author_id,body,category,content_warning,media_url,media_path,community_id,is_quote,quote_post_id,created_at,author:profiles!posts_author_id_fkey(${publicProfile}),community:communities!posts_community_id_fkey(name,slug),likes(user_id),bookmarks(user_id),reposts(user_id),comments(count)`;
+const postFields = `id,author_id,body,category,content_warning,media_url,media_path,community_id,is_quote,quote_post_id,created_at,author:profiles!posts_author_id_fkey(${publicProfile}),community:communities!posts_community_id_fkey(name,slug,visibility),likes(user_id),bookmarks(user_id),reposts(user_id),comments(count)`;
 const accountPreferenceFields = "private_account,show_sensitive_content,notify_likes,notify_comments,notify_follows,notify_reposts,notify_messages,message_permission,story_visibility,notify_stories,reduce_motion";
 export const defaultAccountPreferences = Object.freeze({
   private_account: false,
@@ -29,8 +29,9 @@ export const defaultAccountPreferences = Object.freeze({
 async function resolvePostMedia(db, posts) {
   return Promise.all(posts.map(async (post) => {
     if (!post.media_path) return post;
-    const { data, error } = await db.storage.from("protected-post-media")
-      .createSignedUrl(post.media_path, 60 * 60);
+    const bucket = post.community?.visibility === "private" ? "private-community-media" : "protected-post-media";
+    const ttl = post.community?.visibility === "private" ? 5 * 60 : 60 * 60;
+    const { data, error } = await db.storage.from(bucket).createSignedUrl(post.media_path, ttl);
     if (error) throw new Error("A protected post image could not be opened.");
     return { ...post, display_media_url: data.signedUrl };
   }));
@@ -311,7 +312,7 @@ export function useCreatePost() {
   const { user } = useSession();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async ({ body, category = "post", content_warning = "", file, pollOptions = [], pollDurationHours = 24, quotedPostId = null, communityId = null }) => {
+    mutationFn: async ({ body, category = "post", content_warning = "", file, pollOptions = [], pollDurationHours = 24, quotedPostId = null, communityId = null, communityVisibility = "public" }) => {
       const userId = requireUser(user);
       if (!body?.trim() && !file) throw new Error("Write something or attach an image.");
       if (body?.length > 2000) throw new Error("Keep your post within 2,000 characters.");
@@ -353,12 +354,15 @@ export function useCreatePost() {
         const allowed = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" };
         if (!allowed[file.type]) throw new Error("Choose a JPG, PNG, WebP, or GIF image.");
         if (file.size > 5 * 1024 * 1024) throw new Error("Images must be smaller than 5 MB.");
-        uploadedPath = `${userId}/${crypto.randomUUID()}.${allowed[file.type]}`;
+        const privateCommunity = communityId && communityVisibility === "private";
+        uploadedPath = privateCommunity
+          ? `${communityId}/${userId}/${crypto.randomUUID()}.${allowed[file.type]}`
+          : `${userId}/${crypto.randomUUID()}.${allowed[file.type]}`;
         const { data: preference, error: preferenceError } = await db.from("account_preferences")
           .select("private_account").eq("user_id", userId).maybeSingle();
         if (preferenceError) throw new Error(preferenceError.message);
         const privateAccount = Boolean(preference?.private_account);
-        mediaBucket = privateAccount ? "protected-post-media" : "post-media";
+        mediaBucket = privateCommunity ? "private-community-media" : privateAccount ? "protected-post-media" : "post-media";
         unwrap(await db.storage.from(mediaBucket).upload(uploadedPath, file, { contentType: file.type, upsert: false }));
         if (privateAccount) media_path = uploadedPath;
         else media_url = db.storage.from(mediaBucket).getPublicUrl(uploadedPath).data.publicUrl;
@@ -753,11 +757,7 @@ export function useCommunities() {
     enabled: isSupabaseConfigured,
     queryFn: async () => {
       const db = requireSupabase();
-      const communities = unwrap(await db.from("communities").select("id,name,slug,description,rules,created_by,community_members(user_id,role)").order("name"));
-      return communities.map(({ community_members, ...community }) => ({
-        ...community, member_count: community_members.length,
-        is_member: community_members.some((member) => member.user_id === user?.id),
-      }));
+      return unwrap(await db.rpc("list_communities"));
     },
     placeholderData: [], retry: false,
   });
@@ -769,18 +769,8 @@ export function useCommunityBySlug(slug) {
     queryKey: ["community", user?.id, slug],
     enabled: isSupabaseConfigured && Boolean(slug),
     queryFn: async () => {
-      const community = unwrap(await requireSupabase().from("communities")
-        .select("id,name,slug,description,rules,created_by,community_members(user_id,role)")
-        .eq("slug", slug).maybeSingle());
-      if (!community) return null;
-      const { community_members: members, ...details } = community;
-      const member = members.some((item) => item.user_id === user?.id);
-      return {
-        ...details,
-        member_count: members.length,
-        is_member: member,
-        is_moderator: members.some((item) => item.user_id === user?.id && item.role === "moderator"),
-      };
+      const rows = unwrap(await requireSupabase().rpc("get_community_by_slug", { target_slug: slug }));
+      return rows?.[0] || null;
     },
     retry: false,
   });
@@ -789,12 +779,13 @@ export function useCommunityBySlug(slug) {
 export function useCreateCommunity() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async ({ name, slug, description, rules }) => unwrap(await requireSupabase()
-      .rpc("create_community", {
+    mutationFn: async ({ name, slug, description, rules, visibility = "public" }) => unwrap(await requireSupabase()
+      .rpc("create_community_with_visibility", {
         community_name: name.trim(),
         community_slug: slug.trim(),
         community_description: description.trim(),
         community_rules: rules.trim(),
+        community_visibility: visibility,
       })),
     onSuccess: () => {
       client.invalidateQueries({ queryKey: ["communities"] });
@@ -806,12 +797,13 @@ export function useCreateCommunity() {
 export function useUpdateCommunity() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, name, description, rules }) => unwrap(await requireSupabase()
-      .rpc("update_community_details", {
+    mutationFn: async ({ id, name, description, rules, visibility }) => unwrap(await requireSupabase()
+      .rpc("update_community_settings", {
         target_community_id: id,
         community_name: name.trim(),
         community_description: description.trim(),
         community_rules: rules.trim(),
+        community_visibility: visibility,
       })),
     onSuccess: (_result, input) => {
       client.invalidateQueries({ queryKey: ["community"] });
@@ -825,14 +817,44 @@ export function useCommunityMembership() {
   const { user } = useSession();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async ({ communityId, join }) => {
+    mutationFn: async ({ communityId, join, visibility = "public", requestPending = false }) => {
       const id = requireUser(user);
       const db = requireSupabase();
-      return unwrap(await (join
-        ? db.from("community_members").insert({ community_id: communityId, user_id: id })
-        : db.from("community_members").delete().eq("community_id", communityId).eq("user_id", id)));
+      if (join) {
+        return visibility === "private"
+          ? unwrap(await db.rpc("request_community_membership", { target_community_id: communityId }))
+          : unwrap(await db.from("community_members").insert({ community_id: communityId, user_id: id }));
+      }
+      if (requestPending) {
+        return unwrap(await db.rpc("cancel_community_membership_request", { target_community_id: communityId }));
+      }
+      return unwrap(await db.from("community_members").delete().eq("community_id", communityId).eq("user_id", id));
     },
     onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["communities"] });
+      client.invalidateQueries({ queryKey: ["community"] });
+    },
+  });
+}
+
+export function useCommunityJoinRequests(communityId, enabled = true) {
+  const { user } = useSession();
+  return useQuery({
+    queryKey: ["community-join-requests", user?.id, communityId],
+    enabled: isSupabaseConfigured && Boolean(communityId) && Boolean(user) && enabled,
+    queryFn: async () => unwrap(await requireSupabase()
+      .rpc("get_community_join_requests", { target_community_id: communityId })),
+    retry: false,
+  });
+}
+
+export function useResolveCommunityJoinRequest() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ requestId, approve }) => unwrap(await requireSupabase()
+      .rpc("resolve_community_join_request", { target_request_id: requestId, approve_request: approve })),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["community-join-requests"] });
       client.invalidateQueries({ queryKey: ["communities"] });
       client.invalidateQueries({ queryKey: ["community"] });
     },
@@ -878,9 +900,39 @@ export function usePrivateMessages(conversationId) {
   return useQuery({
     queryKey: ["private-messages", user?.id, conversationId],
     enabled: isSupabaseConfigured && Boolean(user && conversationId),
-    queryFn: async () => unwrap(await requireSupabase().from("private_messages")
-      .select(`id,conversation_id,sender_id,body,created_at,deleted_at,sender:profiles!private_messages_sender_id_fkey(${publicProfile})`)
-      .eq("conversation_id", conversationId).order("created_at", { ascending: true }).limit(200)),
+    queryFn: async () => {
+      const db = requireSupabase();
+      const messages = unwrap(await db.from("private_messages")
+        .select(`id,conversation_id,sender_id,body,created_at,deleted_at,reply_to_id,
+          sender:profiles!private_messages_sender_id_fkey(${publicProfile})`)
+        .eq("conversation_id", conversationId).order("created_at", { ascending: true }).limit(200));
+      if (!messages.length) return [];
+      const replyIds = [...new Set(messages.map((message) => message.reply_to_id).filter(Boolean))];
+      const [reactionRows, replyRows] = await Promise.all([
+        db.rpc("list_private_message_reactions", { target_message_ids: messages.map((message) => message.id) }),
+        replyIds.length
+          ? db.from("private_messages").select("id,sender_id,body,deleted_at").in("id", replyIds)
+          : Promise.resolve({ data: [], error: null }),
+      ]);
+      const reactions = unwrap(reactionRows);
+      const replies = unwrap(replyRows);
+      const reactionsByMessage = new Map();
+      for (const reaction of reactions) {
+        const reactions = reactionsByMessage.get(reaction.message_id) || [];
+        reactions.push({
+          emoji: reaction.emoji,
+          count: Number(reaction.reaction_count),
+          viewerReacted: Boolean(reaction.viewer_reacted),
+        });
+        reactionsByMessage.set(reaction.message_id, reactions);
+      }
+      const repliesById = new Map(replies.map((reply) => [reply.id, reply]));
+      return messages.map((message) => ({
+        ...message,
+        reply_to: repliesById.get(message.reply_to_id) || null,
+        reactions: reactionsByMessage.get(message.id) || [],
+      }));
+    },
     placeholderData: [], refetchInterval: 5_000, retry: false, meta: { private: true },
   });
 }
@@ -921,9 +973,17 @@ export function useSendPrivateMessage() {
   const { user } = useSession();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async ({ conversationId, body }) => {
+    mutationFn: async ({ conversationId, body, replyToId = null }) => {
       requireUser(user);
-      return unwrap(await requireSupabase().rpc("send_private_message", {
+      const db = requireSupabase();
+      if (replyToId) {
+        return unwrap(await db.rpc("send_private_message_reply", {
+          target_conversation_id: conversationId,
+          message_body: body,
+          target_reply_id: replyToId,
+        }));
+      }
+      return unwrap(await db.rpc("send_private_message", {
         target_conversation_id: conversationId, message_body: body,
       }));
     },
@@ -932,6 +992,15 @@ export function useSendPrivateMessage() {
       client.invalidateQueries({ queryKey: ["private-conversations"] });
       client.invalidateQueries({ queryKey: ["notifications"] });
     },
+  });
+}
+
+export function useTogglePrivateMessageReaction() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ messageId, emoji }) => unwrap(await requireSupabase()
+      .rpc("toggle_private_message_reaction", { target_message_id: messageId, target_emoji: emoji })),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["private-messages"] }),
   });
 }
 

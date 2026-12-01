@@ -168,6 +168,13 @@ export default function Shell({ children }) {
       setQuotePost(null);
       setComposeOpen(true);
     }}><FiPlus aria-hidden="true" size={25}/></button>
-    {profile && <ComposeDialog open={composeOpen} quotePost={quotePost} communityId={activeCommunity.data?.id || null} communityName={activeCommunity.data?.name || null} onClose={closeComposer}/>}
+    {profile && <ComposeDialog
+      open={composeOpen}
+      quotePost={quotePost}
+      communityId={activeCommunity.data?.is_member ? activeCommunity.data.id : null}
+      communityName={activeCommunity.data?.is_member ? activeCommunity.data.name : null}
+      communityVisibility={activeCommunity.data?.visibility || "public"}
+      onClose={closeComposer}
+    />}
   </div>;
 }

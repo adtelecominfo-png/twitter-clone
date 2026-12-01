@@ -5,7 +5,7 @@ import { useCreatePost, useSession } from "../../hooks/runsecrets";
 import Avatar from "./Avatar";
 import QuoteCard from "./QuoteCard";
 
-export default function Composer({ open = false, initialCategory = "post", quotePost = null, communityId = null, communityName = null, onPublished, onSendingChange, onClose }) {
+export default function Composer({ open = false, initialCategory = "post", quotePost = null, communityId = null, communityName = null, communityVisibility = "public", onPublished, onSendingChange, onClose }) {
   const { profile } = useSession();
   const createPost = useCreatePost();
   const inputRef = useRef(null);
@@ -55,7 +55,7 @@ export default function Composer({ open = false, initialCategory = "post", quote
     try {
       await createPost.mutateAsync({
         body: body.trim(), category, content_warning: warning ? "Sensitive content" : "", file,
-        pollOptions: trimmedPollOptions, pollDurationHours, communityId,
+         pollOptions: trimmedPollOptions, pollDurationHours, communityId, communityVisibility,
         ...(quotePost ? { quotedPostId: quotePost.id } : {}),
       });
       setBody(""); setFile(null); setWarning(false); setCategory(initialCategory);
@@ -79,7 +79,7 @@ export default function Composer({ open = false, initialCategory = "post", quote
       <h2 id="compose-dialog-title" className="font-display">{quotePost ? "Quote this post" : communityName ? `Post in ${communityName}` : "Create a post"}</h2>
       <button type="submit" aria-label={quotePost ? "Publish quote post" : "Publish post"} disabled={(!body.trim() && !file) || (category === "poll" && !canPublish) || createPost.isPending} className="composer-publish">{createPost.isPending ? "Publishing…" : quotePost ? "Quote" : "Post"}</button>
     </header>
-    {!quotePost && communityName && <p className="mb-3 rounded-xl bg-[#b69aff]/10 px-3 py-2 text-xs text-[#d4c2ff]">This post will appear in {communityName} and in the main feed.</p>}
+     {!quotePost && communityName && <p className="mb-3 rounded-xl bg-[#b69aff]/10 px-3 py-2 text-xs text-[#d4c2ff]">{communityVisibility === "private" ? `Only approved members of ${communityName} can see this post.` : `This post will appear in ${communityName} and in the main feed.`}</p>}
     <div className="compose-writing-area flex gap-3"><Avatar profile={profile} size="md"/><textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={2000} rows={3} className="field min-h-[96px] resize-y border-0 bg-transparent px-0 py-1 text-[15px] leading-6 shadow-none focus:border-transparent focus:ring-0 focus:shadow-none" placeholder={quotePost ? "Add your take..." : "Okay, so here's the thing..."} aria-label={quotePost ? "Add your thoughts to this quote" : "Write your post"} /></div>
     {quotePost && <QuoteCard quotedPostId={quotePost.id} quotedPost={quotePost} preview/>}
     {preview && <img src={preview} alt="Image preview before publishing" className="mt-3 max-h-72 w-full rounded-2xl object-contain"/>}
