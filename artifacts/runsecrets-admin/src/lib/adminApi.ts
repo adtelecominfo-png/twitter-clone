@@ -79,6 +79,19 @@ export type StudentVerificationRequest = {
   submitted_at: string;
 };
 
+export type RestrictionAppeal = {
+  appeal_id: string;
+  student_id: string;
+  username: string;
+  display_name: string;
+  school: string;
+  restriction_reason: string;
+  restriction_expires_at: string | null;
+  appeal_text: string;
+  submitted_at: string;
+  restriction_still_active: boolean;
+};
+
 export type ReportNote = {
   note_id: string;
   moderator_username: string;
@@ -132,6 +145,26 @@ export async function loadStudentVerificationQueue() {
   const { data, error } = await supabase.rpc('admin_school_verification_queue');
   if (error) throw error;
   return (data ?? []) as StudentVerificationRequest[];
+}
+
+export async function loadRestrictionAppeals() {
+  const { data, error } = await supabase.rpc('admin_restriction_appeal_queue');
+  if (error) throw error;
+  return (data ?? []) as RestrictionAppeal[];
+}
+
+export async function resolveRestrictionAppeal(
+  appealId: string,
+  decision: 'accepted' | 'declined',
+  reason: string,
+) {
+  const { data, error } = await supabase.rpc('admin_resolve_restriction_appeal', {
+    target_appeal_id: appealId,
+    target_decision: decision,
+    resolution_reason: reason,
+  });
+  if (error) throw error;
+  return data as string;
 }
 
 export async function reviewStudentVerification(

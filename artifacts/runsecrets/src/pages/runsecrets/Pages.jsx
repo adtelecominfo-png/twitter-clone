@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { FiArrowLeft, FiArrowUpRight, FiBell, FiLock, FiPlus, FiSearch, FiSettings, FiShield, FiUserCheck, FiUserX, FiUsers, FiVolumeX, FiZap, FiMessageCircle } from "react-icons/fi";
-import { useAuthActions, useChangeStudentHandle, useCommunities, useCommunityBySlug, useCommunityJoinRequests, useCommunityMembership, useCreateCommunity, useFeed, useFollow, useNotifications, usePeople, useProfile, useReadNotifications, useResolveCommunityJoinRequest, useSession, useSetUserSafetyRelation, useUpdateCommunity, useUpdateProfile } from "../../hooks/runsecrets";
+import { useAuthActions, useChangeStudentHandle, useCommunities, useCommunityBySlug, useCommunityJoinRequests, useCommunityMembership, useCreateCommunity, useFeed, useFollow, useMyAccountRestrictionAppeal, useNotifications, usePeople, useProfile, useReadNotifications, useResolveCommunityJoinRequest, useSession, useSetUserSafetyRelation, useSubmitAccountRestrictionAppeal, useUpdateCommunity, useUpdateProfile } from "../../hooks/runsecrets";
 import useBackendStatus from "../../hooks/useBackendStatus";
 import Avatar from "../../components/runsecrets/Avatar";
 import Brand from "../../components/runsecrets/Brand";
@@ -273,6 +273,8 @@ export function SettingsPage() {
   const { profile, refresh, signOut } = useSession();
   const updateProfile = useUpdateProfile();
   const changeHandle = useChangeStudentHandle();
+  const restrictionAppeal = useMyAccountRestrictionAppeal();
+  const submitRestrictionAppeal = useSubmitAccountRestrictionAppeal();
   const auth = useAuthActions();
   const navigate = useNavigate();
   const [form, setForm] = useState({ display_name: profile?.display_name || "", bio: profile?.bio || "", school: profile?.school || "" });
@@ -284,6 +286,9 @@ export function SettingsPage() {
   const [noticeError, setNoticeError] = useState(false);
   const [passwordPending, setPasswordPending] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [appealDraft, setAppealDraft] = useState("");
+  const [appealNotice, setAppealNotice] = useState("");
+  const [appealError, setAppealError] = useState(false);
   useEffect(() => {
     setForm({ display_name: profile?.display_name || "", bio: profile?.bio || "", school: profile?.school || "" });
     setHandle(profile?.username || "");
@@ -315,6 +320,19 @@ export function SettingsPage() {
   const handleCoolingDown = Boolean(nextHandleChange && nextHandleChange > Date.now());
   const updatePass = async (event) => { event.preventDefault(); setNotice(""); setNoticeError(false); setPasswordPending(true); try { await auth.updatePassword(password); setPassword(""); setNotice("Password updated."); } catch (error) { setNoticeError(true); setNotice(error.message || "Could not update password."); } finally { setPasswordPending(false); } };
   const logout = async () => { setSigningOut(true); try { await signOut(); navigate("/"); } catch { setNoticeError(true); setNotice("Could not sign out right now."); setSigningOut(false); } };
+  const submitAppeal = async (event) => {
+    event.preventDefault();
+    setAppealNotice("");
+    setAppealError(false);
+    try {
+      await submitRestrictionAppeal.mutateAsync(appealDraft);
+      setAppealDraft("");
+      setAppealNotice("Your appeal was sent for administrator review.");
+    } catch (error) {
+      setAppealError(true);
+      setAppealNotice(error.message || "Your appeal could not be sent.");
+    }
+  };
   return <><header className={pageTop}><h1 className="font-display">Settings</h1><p className="settings-page-subtitle">Make this corner work for you.</p></header>
       <SettingsNavigation active="/settings"/>
       <section className="settings-shortcuts" aria-label="More settings">
@@ -353,6 +371,40 @@ export function SettingsPage() {
           {changeHandle.isPending ? "Changing…" : "Change my handle"}
         </button>
       </form>
+      {(restrictionAppeal.isLoading || restrictionAppeal.error || restrictionAppeal.data?.restricted || restrictionAppeal.data?.appeal_id) && <section className="settings-section space-y-4 border-b border-white/[.07] px-5 py-6 sm:px-7" data-testid="account-restriction-status">
+        <h2 className="settings-section-title">Account status & appeals</h2>
+        {restrictionAppeal.isLoading && <p className="text-xs text-[#898293]">Checking your account status…</p>}
+        {restrictionAppeal.error && <p role="alert" className="text-xs text-[#ff9caa]">Your account status could not be loaded. Refresh and try again.</p>}
+        {restrictionAppeal.data?.restricted && <div className="rounded-2xl border border-[#ff9caa]/20 bg-[#ff9caa]/[.045] p-4">
+          <p className="text-sm font-bold text-[#ffb8c0]">Your account has a participation restriction.</p>
+          <p className="mt-2 text-xs leading-5 text-[#c9bfcc]">Reason: {restrictionAppeal.data.restriction_reason}</p>
+          {restrictionAppeal.data.restriction_expires_at && <p className="mt-1 text-xs text-[#a79fad]">Scheduled to end {new Date(restrictionAppeal.data.restriction_expires_at).toLocaleString()}.</p>}
+        </div>}
+        {restrictionAppeal.data?.appeal_id && <div className="rounded-2xl border border-white/[.08] bg-white/[.025] p-4">
+          <p className="text-sm font-bold text-[#e8e0ef]">
+            {restrictionAppeal.data.appeal_status === "pending" ? "Your appeal is awaiting review."
+              : restrictionAppeal.data.appeal_status === "accepted" ? "Your appeal was accepted."
+                : restrictionAppeal.data.appeal_status === "declined" ? "Your appeal was declined."
+                  : "This appeal no longer matches the active restriction."}
+          </p>
+          <p className="mt-2 text-xs leading-5 text-[#aaa1b2]">Submitted {restrictionAppeal.data.submitted_at ? new Date(restrictionAppeal.data.submitted_at).toLocaleString() : "recently"}.</p>
+          {restrictionAppeal.data.decision_reason && <p className="mt-2 text-xs leading-5 text-[#c9bfcc]">Review note: {restrictionAppeal.data.decision_reason}</p>}
+        </div>}
+        {restrictionAppeal.data?.restricted && !restrictionAppeal.data?.appeal_id && <form onSubmit={submitAppeal} className="space-y-3">
+          <label htmlFor="restriction-appeal" className="block text-xs font-bold text-[#c5bdce]">Tell the safety team why this restriction should be reviewed
+            <textarea id="restriction-appeal" required minLength={10} maxLength={2000} value={appealDraft}
+              onChange={(event) => setAppealDraft(event.target.value)}
+              className={`${fieldClass} mt-2 min-h-28 resize-y`}
+              placeholder="Share relevant context. Avoid including your real name, email, or other identifying details."/>
+          </label>
+          <p className="text-xs leading-5 text-[#898293]">This appeal is private to you and administrators. One appeal is allowed for each restriction. Sending it does not automatically remove the restriction.</p>
+          {appealNotice && <p role={appealError ? "alert" : "status"} className={`text-xs ${appealError ? "text-[#ff9caa]" : "text-[#c7f36b]"}`}>{appealNotice}</p>}
+          <button type="submit" disabled={submitRestrictionAppeal.isPending || appealDraft.trim().length < 10}
+            className="pill-button min-h-11 rounded-full border border-white/10 px-5 py-3 text-xs font-extrabold text-[#e3d9ed] disabled:opacity-40">
+            {submitRestrictionAppeal.isPending ? "Sending appeal…" : "Submit appeal"}
+          </button>
+        </form>}
+      </section>}
      <form onSubmit={updatePass} className="settings-section space-y-3 border-b border-white/[.07] px-5 py-6 sm:px-7"><h2 className="settings-section-title flex items-center gap-2"><FiLock className="text-[#c9adff]"/>Password</h2><p className="text-xs leading-5 text-[#898293]">Choose a new password for your account.</p><PasswordInput autoComplete="new-password" minLength={8} required className={fieldClass} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" aria-label="New password"/><button disabled={!password || passwordPending} className="rounded-full border border-white/10 px-4 py-2.5 text-xs font-bold text-[#d5c9e7] disabled:opacity-40">{passwordPending ? "Updating…" : "Update password"}</button></form>
     <div className="px-5 py-6 sm:px-7"><p aria-live="polite" className={`mb-4 text-xs ${noticeError ? "text-[#ff9caa]" : "text-[#c7f36b]"}`}>{notice}</p><button onClick={logout} disabled={signingOut} className="rounded-full border border-[#ff9caa]/20 px-4 py-2.5 text-xs font-bold text-[#ffabb7] hover:bg-[#ff9caa]/[.06] disabled:opacity-50">{signingOut ? "Signing out…" : "Sign out"}</button></div>
   </>;

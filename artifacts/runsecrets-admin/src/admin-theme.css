@@ -115,6 +115,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .nav-link:hover { background: #1b1921; color: #f3eff8; }
 .nav-link.active { background: #22251d; border-color: #343b28; color: #d3f694; }
 .nav-link.active svg { color: #c7f36b; }
+.nav-mobile-title { display: none; }
 .nav-chevron { margin-left: auto; }
 .sidebar-bottom { margin-top: auto; }
 .role-card { align-items: center; background: #17151d; border: 1px solid #2b2732; border-radius: 10px; display: flex; gap: 10px; padding: 11px; }
@@ -258,6 +259,24 @@ select.text-input { cursor: pointer; }
 .restriction-detail { align-items: flex-start; color: #ffc0c4; display: flex; font-size: 10px; gap: 5px; line-height: 1.5; margin: 7px 0 0; }
 .restriction-detail svg { flex: 0 0 auto; }
 .student-actions { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.appeal-list { display: grid; gap: 13px; }
+.appeal-card { display: grid; gap: 15px; }
+.appeal-card-top { align-items: center; display: flex; gap: 11px; min-width: 0; }
+.appeal-card-top .student-avatar { height: 42px; width: 42px; }
+.appeal-status { background: #262b1f; border: 1px solid #3c472e; border-radius: 999px; color: #d4ef9c; flex: 0 0 auto; font-size: 9px; font-weight: 800; padding: 7px 10px; }
+.appeal-status.stale { background: #292530; border-color: #494154; color: #c9bfd6; }
+.appeal-context, .appeal-student-text { border: 1px solid #302b36; border-radius: 10px; padding: 12px; }
+.appeal-context { background: #17151c; }
+.appeal-context strong, .appeal-student-text strong { color: #a59cab; display: block; font-size: 9px; letter-spacing: .8px; text-transform: uppercase; }
+.appeal-context p, .appeal-student-text p { color: #e4dfea; font-size: 11px; line-height: 1.7; margin: 7px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.appeal-context small { color: #928b99; display: block; font-size: 9px; margin-top: 7px; }
+.appeal-student-text { background: #201c29; border-color: #393146; }
+.appeal-student-text p { color: #eee8f3; font-size: 12px; }
+.appeal-actions, .appeal-decision { border-top: 1px solid #2b2732; display: flex; flex-wrap: wrap; gap: 8px; padding-top: 14px; }
+.appeal-decision { display: grid; }
+.appeal-decision .text-input { min-height: 80px; }
+.appeal-error { color: #ffb9bc; font-size: 10px; margin: 0; }
+.appeal-stale-note { align-items: center; border-top: 1px solid #2b2732; color: #a9a2b1; display: flex; flex-wrap: wrap; font-size: 10px; gap: 10px; justify-content: space-between; line-height: 1.6; padding-top: 13px; }
 .grant-role, .staff-actions { align-items: center; display: flex; gap: 6px; }
 .grant-role .text-input, .staff-actions .text-input { font-size: 10px; min-height: 34px; padding: 6px 8px; width: auto; }
 .grant-role .button { min-height: 34px; }
@@ -357,6 +376,8 @@ select.text-input { cursor: pointer; }
   .nav-link.active { background: #22251d; }
   .nav-chevron { display: none; }
   .nav-link svg { height: 18px; width: 18px; }
+  .nav-desktop-title { display: none; }
+  .nav-mobile-title { display: block; }
   .console-main { margin-left: 0; padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
   .console-topbar { height: 58px; justify-content: space-between; padding: 0 16px; }
   .mobile-brand { display: flex; gap: 8px; }
@@ -384,6 +405,10 @@ select.text-input { cursor: pointer; }
   .report-meta { gap: 8px; }
   .report-meta strong { font-size: 10px; }
   .student-card { align-items: flex-start; flex-wrap: wrap; }
+  .appeal-card-top { align-items: flex-start; flex-wrap: wrap; }
+  .appeal-card-top .appeal-status { margin-left: 53px; }
+  .appeal-actions .button { flex: 1 1 100%; }
+  .appeal-stale-note { align-items: flex-start; flex-direction: column; }
   .student-info { padding-top: 3px; }
   .student-actions { flex: 1 1 100%; justify-content: flex-start; margin-left: 50px; }
   .grant-role { flex-wrap: wrap; }

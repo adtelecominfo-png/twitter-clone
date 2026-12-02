@@ -658,6 +658,44 @@ export function useChangeStudentHandle() {
   });
 }
 
+export function useMyAccountRestrictionAppeal() {
+  const { user } = useSession();
+  return useQuery({
+    queryKey: ["account-restriction-appeal", user?.id],
+    enabled: isSupabaseConfigured && Boolean(user),
+    queryFn: async () => {
+      const rows = unwrap(await requireSupabase().rpc("my_account_restriction_appeal"));
+      return rows?.[0] || {
+        restricted: false, restriction_reason: null, restriction_expires_at: null,
+        appeal_id: null, appeal_text: null, appeal_status: null,
+        submitted_at: null, decision_reason: null, decided_at: null,
+      };
+    },
+    retry: false,
+    meta: { private: true },
+  });
+}
+
+export function useSubmitAccountRestrictionAppeal() {
+  const { user } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (appealText) => {
+      requireUser(user);
+      const text = String(appealText || "").trim();
+      if (text.length < 10 || text.length > 2000) {
+        throw new Error("Write an appeal between 10 and 2,000 characters.");
+      }
+      return unwrap(await requireSupabase().rpc("submit_account_restriction_appeal", {
+        appeal_body: text,
+      }));
+    },
+    onSuccess: () => client.invalidateQueries({
+      queryKey: ["account-restriction-appeal", user?.id],
+    }),
+  });
+}
+
 export function useMySchoolVerificationStatus() {
   const { user } = useSession();
   return useQuery({

@@ -14,6 +14,7 @@ import {
   Gauge,
   GraduationCap,
   LogOut,
+  MessageSquareText,
   RefreshCw,
   Search,
   Shield,
@@ -31,9 +32,11 @@ import {
   loadModerators,
   loadReports,
   loadReportNotes,
+  loadRestrictionAppeals,
   loadStudentVerificationQueue,
   loadSummary,
   resolveReport,
+  resolveRestrictionAppeal,
   reviewStudentVerification,
   searchAccounts,
   setAccountRestriction,
@@ -43,6 +46,7 @@ import {
   type Moderator,
   type ReportCase,
   type ReportNote,
+  type RestrictionAppeal,
   type StudentAccount,
   type Summary,
   type StudentVerificationRequest,
@@ -72,6 +76,7 @@ export function AdminConsole({ role }: { role: AdminRole }) {
             <Route path="/" component={() => role === 'school_reviewer' ? <SchoolVerificationQueue /> : <Dashboard />} />
             <Route path="/reports" component={() => role === 'school_reviewer' ? <RestrictedPage /> : <Reports role={role} />} />
             <Route path="/students" component={() => <Students role={role} />} />
+            <Route path="/appeals" component={() => role === 'admin' ? <RestrictionAppealsPage /> : <RestrictedPage />} />
             <Route path="/activity" component={() => role === 'school_reviewer' ? <RestrictedPage /> : <ActivityPage />} />
             <Route path="/verification" component={() => role === 'moderator' ? <RestrictedPage /> : <SchoolVerificationQueue />} />
             <Route component={() => <NotFoundPage />} />
@@ -88,13 +93,16 @@ export function AdminConsole({ role }: { role: AdminRole }) {
 function ConsoleNavigation({ role }: { role: AdminRole }) {
   const [location] = useLocation();
   const links = role === 'school_reviewer' ? [
-    { href: '/verification', title: 'Student verification', Icon: GraduationCap },
+    { href: '/verification', title: 'Student verification', mobileTitle: 'Verify', Icon: GraduationCap },
   ] : [
-    { href: '/', title: 'Overview', Icon: Gauge },
-    { href: '/reports', title: 'Report queue', Icon: Flag },
-    { href: '/students', title: 'Students & staff', Icon: Users },
-    ...(role === 'admin' ? [{ href: '/verification', title: 'Student verification', Icon: GraduationCap }] : []),
-    { href: '/activity', title: 'Audit activity', Icon: Activity },
+    { href: '/', title: 'Overview', mobileTitle: 'Overview', Icon: Gauge },
+    { href: '/reports', title: 'Report queue', mobileTitle: 'Reports', Icon: Flag },
+    { href: '/students', title: 'Students & staff', mobileTitle: 'Students', Icon: Users },
+    ...(role === 'admin' ? [
+      { href: '/appeals', title: 'Restriction appeals', mobileTitle: 'Appeals', Icon: MessageSquareText },
+      { href: '/verification', title: 'Student verification', mobileTitle: 'Verify', Icon: GraduationCap },
+    ] : []),
+    { href: '/activity', title: 'Audit activity', mobileTitle: 'Activity', Icon: Activity },
   ];
   return (
     <aside className="console-sidebar">
@@ -105,9 +113,9 @@ function ConsoleNavigation({ role }: { role: AdminRole }) {
       <div className="workspace-pill"><ShieldCheck size={15} /> Private workspace</div>
       <p className="nav-label">WORKSPACE</p>
       <nav className="main-nav" aria-label="Admin navigation">
-        {links.map(({ href, title, Icon }) => (
+        {links.map(({ href, title, mobileTitle, Icon }) => (
           <Link key={href} className={`nav-link ${location === href ? 'active' : ''}`} href={href}>
-            <Icon size={18} strokeWidth={1.9} /><span>{title}</span>
+            <Icon size={18} strokeWidth={1.9} /><span className="nav-desktop-title">{title}</span><span className="nav-mobile-title">{mobileTitle}</span>
             {location === href && <ChevronRight className="nav-chevron" size={15} />}
           </Link>
         ))}
@@ -785,6 +793,136 @@ function SchoolVerificationQueue() {
         ))}
       </section>
     </>
+  );
+}
+
+function RestrictionAppealsPage() {
+  const [appeals, setAppeals] = useState<RestrictionAppeal[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  async function refresh() {
+    setLoading(true);
+    setError('');
+    try { setAppeals(await loadRestrictionAppeals()); }
+    catch (reason) { setError(errorMessage(reason)); }
+    finally { setLoading(false); }
+  }
+
+  async function decide(appeal: RestrictionAppeal, decision: 'accepted' | 'declined', reason: string) {
+    setError('');
+    setNotice('');
+    try {
+      const result = await resolveRestrictionAppeal(appeal.appeal_id, decision, reason);
+      setNotice(result === 'superseded'
+        ? `The appeal for @${appeal.username} was closed because its restriction changed or expired.`
+        : result === 'accepted'
+          ? `The appeal for @${appeal.username} was accepted and the matching restriction was lifted.`
+          : `The appeal for @${appeal.username} was declined; the restriction remains in place.`);
+      await refresh();
+    } catch (reason) { setError(errorMessage(reason)); }
+  }
+
+  useEffect(() => { void refresh(); }, []);
+
+  return (
+    <>
+      <PageHeading
+        eyebrow="ACCOUNTABILITY"
+        title="Restriction appeals"
+        description="Review student appeals. Accepting one lifts only the restriction it was filed against."
+        action={<button className="button button-quiet" onClick={() => void refresh()} disabled={loading}><RefreshCw size={15} /> Refresh</button>}
+      />
+      <NoticeLine error={error} notice={notice} />
+      {loading && <section className="panel"><LoadingRows /></section>}
+      {!loading && appeals.length === 0 && <section className="panel"><EmptyState Icon={ShieldCheck} title="No pending appeals" copy="New student appeals will appear here. School reviewers and standard moderators cannot access this queue." /></section>}
+      {!loading && appeals.length > 0 && <section className="appeal-list" aria-label="Pending restriction appeals">
+        {appeals.map((appeal) => <RestrictionAppealCard key={appeal.appeal_id} appeal={appeal} onDecide={decide} />)}
+      </section>}
+    </>
+  );
+}
+
+function RestrictionAppealCard({
+  appeal,
+  onDecide,
+}: {
+  appeal: RestrictionAppeal;
+  onDecide: (appeal: RestrictionAppeal, decision: 'accepted' | 'declined', reason: string) => Promise<void>;
+}) {
+  const [decision, setDecision] = useState<'accepted' | 'declined' | null>(null);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [localError, setLocalError] = useState('');
+  const stale = !appeal.restriction_still_active;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setLocalError('');
+    setBusy(true);
+    try {
+      await onDecide(appeal, decision || 'declined', reason.trim());
+      setDecision(null);
+      setReason('');
+    } catch (cause) {
+      setLocalError(errorMessage(cause));
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <article className="panel appeal-card">
+      <div className="appeal-card-top">
+        <span className="student-avatar">{appeal.username.slice(0, 1).toUpperCase()}</span>
+        <div className="student-info">
+          <strong>@{appeal.username}</strong>
+          <span>{appeal.display_name} · {appeal.school}</span>
+          <small>Submitted {new Date(appeal.submitted_at).toLocaleString()}</small>
+        </div>
+        <span className={`appeal-status ${stale ? 'stale' : ''}`}>{stale ? 'Restriction changed' : 'Pending review'}</span>
+      </div>
+      <div className="appeal-context">
+        <strong>Restriction reason</strong>
+        <p>{appeal.restriction_reason}</p>
+        <small>{appeal.restriction_expires_at
+          ? `Scheduled to end ${new Date(appeal.restriction_expires_at).toLocaleString()}`
+          : 'No automatic end date was set'}</small>
+      </div>
+      <div className="appeal-student-text">
+        <strong>Student’s appeal</strong>
+        <p>{appeal.appeal_text}</p>
+      </div>
+      {stale ? (
+        <div className="appeal-stale-note">
+          This appeal no longer matches an active restriction. Closing it will not change the student’s account.
+          <button className="button button-quiet" disabled={busy} onClick={() => void onDecide(appeal, 'declined', 'Restriction changed or expired; closing this stale appeal.')}>
+            {busy ? 'Closing…' : 'Close stale appeal'}
+          </button>
+        </div>
+      ) : decision ? (
+        <form className="appeal-decision" onSubmit={submit}>
+          <label className="field-label" htmlFor={`appeal-reason-${appeal.appeal_id}`}>
+            {decision === 'accepted' ? 'Why is the appeal accepted?' : 'Why is the appeal declined?'}
+            <span>required for audit</span>
+          </label>
+          <textarea id={`appeal-reason-${appeal.appeal_id}`} className="text-input" required minLength={5} maxLength={1000}
+            value={reason} onChange={(event) => setReason(event.target.value)}
+            placeholder="Explain the decision without adding private identity details…" />
+          {localError && <p role="alert" className="appeal-error">{localError}</p>}
+          <div className="decision-actions">
+            <button className={`button ${decision === 'accepted' ? 'button-primary' : 'button-danger'}`} disabled={busy || reason.trim().length < 5}>
+              {busy ? 'Saving…' : decision === 'accepted' ? 'Confirm and lift restriction' : 'Confirm decline'}
+            </button>
+            <button type="button" className="button button-quiet" disabled={busy} onClick={() => setDecision(null)}>Cancel</button>
+          </div>
+        </form>
+      ) : (
+        <div className="appeal-actions">
+          <button className="button button-primary" onClick={() => setDecision('accepted')}>Accept and lift restriction</button>
+          <button className="button button-danger" onClick={() => setDecision('declined')}>Decline appeal</button>
+        </div>
+      )}
+    </article>
   );
 }
 
