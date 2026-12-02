@@ -12,7 +12,7 @@ const entries = [
   `${frontend}/src`, `${frontend}/public`, `${frontend}/index.html`,
   `${frontend}/tailwind.config.js`, `${frontend}/postcss.config.js`,
   `${frontend}/.eslintrc.cjs`, `${frontend}/.env.example`,
-  "supabase/migrations", "supabase/templates", "supabase/README.md", "LICENSE",
+  "supabase/config.toml", "supabase/migrations", "supabase/functions", "supabase/templates", "supabase/README.md", "LICENSE",
 ];
 for (const entry of entries) {
   const target = path.join(out, entry.startsWith(`${frontend}/`) ? entry.replace(frontend, "frontend") : entry);

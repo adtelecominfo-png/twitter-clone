@@ -8,6 +8,7 @@ import HomePage from "./pages/home/HomePage";
 import AuthCallback from "./pages/runsecrets/AuthCallback";
 import {
   AuthPage,
+  AccountDeletedPage,
   CommunityPage,
   CommunitiesPage,
   ExplorePage,
@@ -56,6 +57,7 @@ function App() {
     <Route path="/forgot-password" element={<AuthPage kind="forgot"/>}/>
     <Route path="/reset-password" element={<AuthPage kind="reset"/>}/>
     <Route path="/auth/callback" element={<AuthCallback/>}/>
+    <Route path="/account-deleted" element={<AccountDeletedPage/>}/>
 
     <Route path="/" element={<ShellRoute><HomePage/></ShellRoute>}/>
     <Route path="/explore" element={<ShellRoute><ExplorePage/></ShellRoute>}/>

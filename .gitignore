@@ -54,6 +54,7 @@ Thumbs.db
 .cache/
 .local/
 /generated-artifacts/
+/supabase/.temp/
 .env
 .env.*
 !.env.example

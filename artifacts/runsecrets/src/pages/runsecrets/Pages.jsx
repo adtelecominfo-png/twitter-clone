@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { FiArrowLeft, FiArrowUpRight, FiBell, FiLock, FiPlus, FiSearch, FiSettings, FiShield, FiUserCheck, FiUserX, FiUsers, FiVolumeX, FiZap, FiMessageCircle } from "react-icons/fi";
-import { useAuthActions, useChangeStudentHandle, useCommunities, useCommunityBySlug, useCommunityJoinRequests, useCommunityMembership, useCreateCommunity, useFeed, useFollow, useMyAccountRestrictionAppeal, useNotifications, usePeople, useProfile, useReadNotifications, useResolveCommunityJoinRequest, useSession, useSetUserSafetyRelation, useSubmitAccountRestrictionAppeal, useUpdateCommunity, useUpdateProfile } from "../../hooks/runsecrets";
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { FiArrowLeft, FiArrowUpRight, FiBell, FiCheck, FiLock, FiLogOut, FiPlus, FiSearch, FiSettings, FiShield, FiTrash2, FiUserCheck, FiUserX, FiUsers, FiVolumeX, FiZap, FiMessageCircle } from "react-icons/fi";
+import { useAuthActions, useChangeStudentHandle, useCommunities, useCommunityBySlug, useCommunityJoinRequests, useCommunityMembership, useCreateCommunity, useDeleteStudentAccount, useFeed, useFollow, useMyAccountRestrictionAppeal, useNotifications, usePeople, useReadNotifications, useResolveCommunityJoinRequest, useSession, useSetUserSafetyRelation, useSubmitAccountRestrictionAppeal, useUpdateCommunity, useUpdateProfile } from "../../hooks/runsecrets";
 import useBackendStatus from "../../hooks/useBackendStatus";
 import Avatar from "../../components/runsecrets/Avatar";
 import Brand from "../../components/runsecrets/Brand";
@@ -270,11 +270,12 @@ function notificationText(kind) { return ({
 })[kind] || "stopped by your corner."; }
 
 export function SettingsPage() {
-  const { profile, refresh, signOut } = useSession();
+  const { profile, refresh, signOut, signOutOtherSessions } = useSession();
   const updateProfile = useUpdateProfile();
   const changeHandle = useChangeStudentHandle();
   const restrictionAppeal = useMyAccountRestrictionAppeal();
   const submitRestrictionAppeal = useSubmitAccountRestrictionAppeal();
+  const deleteAccount = useDeleteStudentAccount();
   const auth = useAuthActions();
   const navigate = useNavigate();
   const [form, setForm] = useState({ display_name: profile?.display_name || "", bio: profile?.bio || "", school: profile?.school || "" });
@@ -286,6 +287,11 @@ export function SettingsPage() {
   const [noticeError, setNoticeError] = useState(false);
   const [passwordPending, setPasswordPending] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [signingOutOthers, setSigningOutOthers] = useState(false);
+  const [sessionNotice, setSessionNotice] = useState("");
+  const [sessionNoticeError, setSessionNoticeError] = useState(false);
+  const [deleteConfirmation, setDeleteConfirmation] = useState("");
+  const [deleteNotice, setDeleteNotice] = useState("");
   const [appealDraft, setAppealDraft] = useState("");
   const [appealNotice, setAppealNotice] = useState("");
   const [appealError, setAppealError] = useState(false);
@@ -320,6 +326,30 @@ export function SettingsPage() {
   const handleCoolingDown = Boolean(nextHandleChange && nextHandleChange > Date.now());
   const updatePass = async (event) => { event.preventDefault(); setNotice(""); setNoticeError(false); setPasswordPending(true); try { await auth.updatePassword(password); setPassword(""); setNotice("Password updated."); } catch (error) { setNoticeError(true); setNotice(error.message || "Could not update password."); } finally { setPasswordPending(false); } };
   const logout = async () => { setSigningOut(true); try { await signOut(); navigate("/"); } catch { setNoticeError(true); setNotice("Could not sign out right now."); setSigningOut(false); } };
+  const logoutOtherSessions = async () => {
+    setSigningOutOthers(true);
+    setSessionNotice("");
+    setSessionNoticeError(false);
+    try {
+      await signOutOtherSessions();
+      setSessionNotice("Other sessions were signed out. This device stays connected.");
+    } catch (error) {
+      setSessionNoticeError(true);
+      setSessionNotice(error.message || "Could not sign out other sessions.");
+    } finally {
+      setSigningOutOthers(false);
+    }
+  };
+  const removeAccount = async (event) => {
+    event.preventDefault();
+    setDeleteNotice("");
+    try {
+      await deleteAccount.mutateAsync(deleteConfirmation);
+      navigate("/account-deleted", { replace: true, state: { accountDeleted: true } });
+    } catch (error) {
+      setDeleteNotice(error.message || "Your account could not be deleted.");
+    }
+  };
   const submitAppeal = async (event) => {
     event.preventDefault();
     setAppealNotice("");
@@ -406,8 +436,52 @@ export function SettingsPage() {
         </form>}
       </section>}
      <form onSubmit={updatePass} className="settings-section space-y-3 border-b border-white/[.07] px-5 py-6 sm:px-7"><h2 className="settings-section-title flex items-center gap-2"><FiLock className="text-[#c9adff]"/>Password</h2><p className="text-xs leading-5 text-[#898293]">Choose a new password for your account.</p><PasswordInput autoComplete="new-password" minLength={8} required className={fieldClass} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" aria-label="New password"/><button disabled={!password || passwordPending} className="rounded-full border border-white/10 px-4 py-2.5 text-xs font-bold text-[#d5c9e7] disabled:opacity-40">{passwordPending ? "Updating…" : "Update password"}</button></form>
-    <div className="px-5 py-6 sm:px-7"><p aria-live="polite" className={`mb-4 text-xs ${noticeError ? "text-[#ff9caa]" : "text-[#c7f36b]"}`}>{notice}</p><button onClick={logout} disabled={signingOut} className="rounded-full border border-[#ff9caa]/20 px-4 py-2.5 text-xs font-bold text-[#ffabb7] hover:bg-[#ff9caa]/[.06] disabled:opacity-50">{signingOut ? "Signing out…" : "Sign out"}</button></div>
+    <section className="settings-section space-y-3 border-b border-white/[.07] px-5 py-6 sm:px-7" data-testid="session-controls">
+      <h2 className="settings-section-title">Sessions</h2>
+      <p className="max-w-[620px] text-xs leading-5 text-[#898293]">Sign out on this device, or revoke other sessions while keeping this one open. Revoked access tokens may remain valid until they expire.</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={logoutOtherSessions} disabled={signingOutOthers}
+          className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/10 px-4 py-2.5 text-xs font-bold text-[#d5c9e7] hover:bg-white/[.06] disabled:opacity-50">
+          <FiLogOut aria-hidden="true"/>{signingOutOthers ? "Revoking sessions…" : "Sign out other devices"}
+        </button>
+        <button type="button" onClick={logout} disabled={signingOut}
+          className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#ff9caa]/20 px-4 py-2.5 text-xs font-bold text-[#ffabb7] hover:bg-[#ff9caa]/[.06] disabled:opacity-50">
+          <FiLogOut aria-hidden="true"/>{signingOut ? "Signing out…" : "Sign out on this device"}
+        </button>
+      </div>
+      {sessionNotice && <p role={sessionNoticeError ? "alert" : "status"} className={`text-xs ${sessionNoticeError ? "text-[#ff9caa]" : "text-[#c7f36b]"}`}>{sessionNotice}</p>}
+    </section>
+    <section className="settings-section space-y-3 border-b border-white/[.07] px-5 py-6 sm:px-7" data-testid="account-deletion">
+      <h2 className="settings-section-title flex items-center gap-2 text-[#ffabb7]"><FiTrash2 aria-hidden="true"/>Delete account</h2>
+      <p className="max-w-[620px] text-xs leading-5 text-[#b4aab7]">This permanently removes your student account, posts and replies you authored, follows, private conversations, stories, and uploaded media. Replies from other students on your posts will also disappear. Communities you created stay available, but your account and moderator access are removed; a community with no other moderator may need staff help. Screenshots or copied content cannot be recalled. Staff accounts must contact the RUNSecrets administrator so moderation records remain intact.</p>
+      <p className="max-w-[620px] text-xs leading-5 text-[#898293]">For safety, sign in again immediately before deleting. Then type <strong className="text-[#ffabb7]">DELETE</strong> below. This cannot be undone.</p>
+      <form onSubmit={removeAccount} className="max-w-[620px] space-y-3">
+        <label htmlFor="delete-account-confirmation" className="block text-xs font-bold text-[#c5bdce]">Type DELETE to confirm
+          <input id="delete-account-confirmation" autoComplete="off" autoCapitalize="characters" spellCheck="false"
+            required value={deleteConfirmation} onChange={(event) => setDeleteConfirmation(event.target.value)}
+            className={`${fieldClass} mt-2 w-full`} placeholder="DELETE"/>
+        </label>
+        {deleteNotice && <p role="alert" className="text-xs leading-5 text-[#ff9caa]">{deleteNotice}</p>}
+        <button type="submit" disabled={deleteAccount.isPending || deleteConfirmation !== "DELETE"}
+          className="pill-button inline-flex min-h-11 items-center gap-2 rounded-full bg-[#ff9caa] px-5 py-3 text-xs font-extrabold text-[#35141a] disabled:opacity-40">
+          <FiTrash2 aria-hidden="true"/>{deleteAccount.isPending ? "Deleting account…" : "Permanently delete my account"}
+        </button>
+      </form>
+    </section>
   </>;
+}
+
+export function AccountDeletedPage() {
+  const location = useLocation();
+  if (location.state?.accountDeleted !== true) return <Navigate to="/" replace/>;
+  return <main className="app-shell grid min-h-[100dvh] place-items-center px-5 py-12">
+    <section className="w-full max-w-lg rounded-[28px] border border-white/[.08] bg-[#1b1723] p-6 text-center shadow-2xl sm:p-10" data-testid="account-deleted-confirmation">
+      <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-[#c7f36b]/10 text-[#c7f36b]"><FiCheck size={24}/></span>
+      <h1 className="mt-5 font-display text-2xl font-extrabold tracking-[-.04em]">Account deleted</h1>
+      <p className="mt-3 text-sm leading-6 text-[#aaa2b3]">Your RUNSecrets account and associated content have been removed. Public copies or screenshots shared by other people may still exist.</p>
+      <Link to="/signup" className="mt-7 inline-flex min-h-11 items-center rounded-full bg-[#c7f36b] px-5 py-3 text-xs font-extrabold text-[#1b2011]">Create a new account</Link>
+    </section>
+  </main>;
 }
 
 export function SafetyPage() {

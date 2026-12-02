@@ -108,6 +108,14 @@ The separate staff console is the `RUNSecrets Admin` artifact at `/runsecrets-ad
 
 Never grant the first administrator from browser code. Bootstrap an approved, confirmed Auth account through a trusted operator connection only after the MFA-gated database migration is applied. Verify password-only access remains denied. The first administrator must complete authenticator enrollment before using staff tools.
 
-The remaining requested features that are **not implemented yet** include verified student eligibility, video/voice posts and private-message attachments, typing and online indicators, advanced audience controls, push notifications, account deletion and active-session management, and expanded settings/help/legal pages. Phone-number sign-up, phone-number login, and SMS are excluded from RUNSecrets scope at the user's request.
+## Account deletion and session controls
+
+The student settings page distinguishes signing out on this device from revoking other sessions. Supabase refresh tokens for revoked sessions are invalidated, while existing access-token JWTs can remain valid until they expire.
+
+The student self-service deletion endpoint lives in `functions/delete-account/`. Deploy it to the same Supabase project with the Supabase CLI (`supabase functions deploy delete-account --project-ref <project-ref>`). Keep `SUPABASE_ACCESS_TOKEN` in the operator's secure environment; never put it in app source or GitHub. Supabase provides the function's service-role secret at runtime. The function requires an authenticated JWT and an Auth sign-in within the last ten minutes, checks for staff access, deletes the student's owned media from the configured buckets, and then hard-deletes their Auth account so profile-owned rows cascade. Staff are refused to preserve moderation audit history.
+
+The UI requires the exact word `DELETE` and explains the cascade before submission. Other students' posts inside a community are preserved: communities created by the deleted account remain, with `created_by` cleared before deleting the profile. Replies attached to posts by the deleted student, private-conversation history, and the student's own posts and replies are removed. Public copies and screenshots cannot be recalled. Test the function only with `RUN_SUPABASE_LIVE_TESTS=1 TEST_APP_URL=http://localhost:80 pnpm run test:live:account-lifecycle`; it creates temporary accounts, content and media, deletes only its own temporary student, and removes remaining fixtures in cleanup.
+
+The remaining requested features that are **not implemented yet** include verified student eligibility, video/voice posts and private-message attachments, typing and online indicators, advanced audience controls, push notifications, and expanded settings/help/legal pages. Phone-number sign-up, phone-number login, and SMS are excluded from RUNSecrets scope at the user's request.
 
 Do not advertise those features as available or treat this foundation as production-ready until those flows and live access-control tests have been completed.

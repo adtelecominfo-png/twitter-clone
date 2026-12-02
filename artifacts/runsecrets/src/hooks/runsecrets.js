@@ -188,10 +188,15 @@ export function SessionProvider({ children }) {
   }
 
   async function signOut() {
-    const { error } = await requireSupabase().auth.signOut();
+    const { error } = await requireSupabase().auth.signOut({ scope: "local" });
     if (error) throw error;
     client.clear();
     setSession(null);
+  }
+
+  async function signOutOtherSessions() {
+    const { error } = await requireSupabase().auth.signOut({ scope: "others" });
+    if (error) throw error;
   }
 
   return createElement(SessionContext.Provider, {
@@ -203,6 +208,7 @@ export function SessionProvider({ children }) {
       error: sessionError || profileQuery.error?.message || null,
       refresh,
       signOut,
+      signOutOtherSessions,
     },
   }, children);
 }
@@ -693,6 +699,33 @@ export function useSubmitAccountRestrictionAppeal() {
     onSuccess: () => client.invalidateQueries({
       queryKey: ["account-restriction-appeal", user?.id],
     }),
+  });
+}
+
+export function useDeleteStudentAccount() {
+  const { user } = useSession();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (confirmation) => {
+      requireUser(user);
+      if (confirmation !== "DELETE") throw new Error("Type DELETE to confirm account removal.");
+      const db = requireSupabase();
+      const { data, error } = await db.functions.invoke("delete-account", {
+        body: { confirmation },
+      });
+      if (error) {
+        let message = error.message || "Your account could not be deleted.";
+        if (error.context instanceof Response) {
+          const details = await error.context.clone().json().catch(() => null);
+          if (typeof details?.error === "string") message = details.error;
+        }
+        throw new Error(message);
+      }
+      if (data?.deleted !== true) throw new Error("The account service did not confirm deletion.");
+      await db.auth.signOut({ scope: "local" });
+      client.clear();
+      return data;
+    },
   });
 }
 
