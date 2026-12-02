@@ -25,8 +25,7 @@ create table storage.buckets (
 create table storage.objects (
   id uuid primary key default gen_random_uuid(),
   bucket_id text references storage.buckets(id),
-  name text not null,
-  metadata jsonb not null default '{}'::jsonb
+  name text not null
 );
 create function storage.foldername(name text) returns text[] language sql immutable as $$
   select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1)-1]

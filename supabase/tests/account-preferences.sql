@@ -9,9 +9,8 @@ insert into public.account_preferences(user_id, private_account, notify_likes, r
 values (auth.uid(), true, false, true);
 insert into public.posts(author_id, body)
 values (auth.uid(), 'Private-account test post.');
-insert into storage.objects(bucket_id, name, metadata)
-values ('protected-post-media', auth.uid()::text || '/private-test.png',
-  '{"mimetype":"image/png","size":1024}'::jsonb);
+insert into storage.objects(bucket_id, name)
+values ('protected-post-media', auth.uid()::text || '/private-test.png');
 insert into public.posts(author_id, body, media_path)
 values (auth.uid(), 'Protected media test post.', auth.uid()::text || '/private-test.png');
 

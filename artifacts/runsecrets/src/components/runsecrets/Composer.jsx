@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { FiImage, FiVideo, FiAlertCircle, FiPlus, FiX } from "react-icons/fi";
+import { FiImage, FiAlertCircle, FiPlus, FiX } from "react-icons/fi";
 import { useCreatePost, useSession } from "../../hooks/runsecrets";
 import Avatar from "./Avatar";
 import QuoteCard from "./QuoteCard";
@@ -14,7 +14,6 @@ export default function Composer({ open = false, initialCategory = "post", quote
   const [warning, setWarning] = useState(false);
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
-  const isVideo = file?.type.startsWith("video/");
   const [message, setMessage] = useState("");
   const [pollOptions, setPollOptions] = useState(["", ""]);
   const [pollDurationHours, setPollDurationHours] = useState(24);
@@ -83,12 +82,10 @@ export default function Composer({ open = false, initialCategory = "post", quote
      {!quotePost && communityName && <p className="mb-3 rounded-xl bg-[#b69aff]/10 px-3 py-2 text-xs text-[#d4c2ff]">{communityVisibility === "private" ? `Only approved members of ${communityName} can see this post.` : `This post will appear in ${communityName} and in the main feed.`}</p>}
     <div className="compose-writing-area flex gap-3"><Avatar profile={profile} size="md"/><textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={2000} rows={3} className="field min-h-[96px] resize-y border-0 bg-transparent px-0 py-1 text-[15px] leading-6 shadow-none focus:border-transparent focus:ring-0 focus:shadow-none" placeholder={quotePost ? "Add your take..." : "Okay, so here's the thing..."} aria-label={quotePost ? "Add your thoughts to this quote" : "Write your post"} /></div>
     {quotePost && <QuoteCard quotedPostId={quotePost.id} quotedPost={quotePost} preview/>}
-     {preview && (isVideo
-       ? <video src={preview} controls playsInline preload="metadata" aria-label="Video preview before publishing" className="mt-3 max-h-72 w-full rounded-2xl bg-black object-contain"/>
-       : <img src={preview} alt="Image preview before publishing" className="mt-3 max-h-72 w-full rounded-2xl object-contain"/>)}
-     {file && <div className="mt-3 flex max-w-full items-center gap-2 rounded-2xl bg-white/[.06] px-3 py-2 text-xs text-[#d0c9d8]">{isVideo ? <FiVideo className="shrink-0"/> : <FiImage className="shrink-0"/>}<span title={file.name} className="min-w-0 flex-1 truncate">{file.name}</span><button className="grid h-11 w-11 shrink-0 place-items-center" type="button" onClick={() => { setFile(null); if (inputRef.current) inputRef.current.value = ""; }} aria-label="Remove attached media"><FiX/></button></div>}
+    {preview && <img src={preview} alt="Image preview before publishing" className="mt-3 max-h-72 w-full rounded-2xl object-contain"/>}
+    {file && <div className="mt-3 flex max-w-full items-center gap-2 rounded-2xl bg-white/[.06] px-3 py-2 text-xs text-[#d0c9d8]"><FiImage className="shrink-0"/><span title={file.name} className="min-w-0 flex-1 truncate">{file.name}</span><button className="grid h-11 w-11 shrink-0 place-items-center" type="button" onClick={() => { setFile(null); if (inputRef.current) inputRef.current.value = ""; }} aria-label="Remove attached image"><FiX/></button></div>}
     <div className="composer-tools mt-3 flex flex-wrap items-center gap-2 border-t border-white/[.07] pt-3">
-       {!quotePost && category !== "poll" && <label className="composer-tool pill-button flex cursor-pointer items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold text-[#b9a0ec] hover:bg-white/[.05]"><FiImage/><span>Photo or video</span><input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] || null)} aria-label="Attach a photo or video"/></label>}
+      {!quotePost && category !== "poll" && <label className="composer-tool pill-button flex cursor-pointer items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold text-[#b9a0ec] hover:bg-white/[.05]"><FiImage/><span>Photo</span><input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] || null)} aria-label="Attach a photo"/></label>}
       <button type="button" onClick={() => setWarning((value) => !value)} className={`composer-tool pill-button flex items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold ${warning ? "bg-[#f09dd3]/15 text-[#f2b1da]" : "text-[#9f97ac] hover:bg-white/[.05]"}`}><FiAlertCircle/>Content note</button>
       {!quotePost && <select value={category} onChange={(e) => changeCategory(e.target.value)} aria-label="Post category" className="ml-auto max-w-[150px] rounded-full border border-white/[.07] bg-[#221d2b] px-3 py-2 text-xs text-[#c9c1d3] outline-none">
         <option value="post">A thought</option><option value="confession">Confession</option><option value="question">Question</option><option value="poll">Poll</option>

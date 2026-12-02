@@ -19,7 +19,6 @@ export default function QuoteCard({ quotedPostId, quotedPost, isQuote = false, p
   const author = quotedPost.author || {};
   const showContent = !quotedPost.content_warning || preferences?.show_sensitive_content || openedWarning;
   const mediaUrl = quotedPost.display_media_url || quotedPost.media_url;
-  const videoMedia = quotedPost.media_type === "video" || /\.(mp4|webm|mov)(?:[?#]|$)/i.test(mediaUrl || "");
   const AuthorLink = preview ? "div" : Link;
   const authorProps = preview ? {} : { to: author.username ? `/profile/${author.username}` : "/explore" };
   const Body = preview ? "p" : Link;
@@ -46,9 +45,7 @@ export default function QuoteCard({ quotedPostId, quotedPost, isQuote = false, p
         </button>
       : <>
         {quotedPost.body && <Body {...bodyProps} className="quote-copy mt-2 block whitespace-pre-wrap break-words text-xs leading-5 text-[#c9c2d1]">{quotedPost.body}</Body>}
-        {mediaUrl && (videoMedia
-          ? <video src={mediaUrl} controls playsInline preload="metadata" aria-label={`Video posted by ${author.display_name || author.username || "a campus member"}`} className="mt-3 max-h-64 w-full rounded-xl border border-white/[.07] bg-black"/>
-          : <img src={mediaUrl} alt={`Image posted by ${author.display_name || author.username || "a campus member"}`} loading="lazy" className="mt-3 max-h-64 w-full rounded-xl border border-white/[.07] object-cover"/>)}
+        {mediaUrl && <img src={mediaUrl} alt={`Image posted by ${author.display_name || author.username || "a campus member"}`} loading="lazy" className="mt-3 max-h-64 w-full rounded-xl border border-white/[.07] object-cover"/>}
         {quotedPost.category === "poll" && quotedPost.poll && <PollWidget postId={quotedPost.id} poll={quotedPost.poll}/>}
       </>}
   </section>;
