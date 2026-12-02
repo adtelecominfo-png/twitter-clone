@@ -42,6 +42,11 @@ psql "${psql_args[@]}" -f "$root/supabase/migrations/202612010019_student_verifi
 psql "${psql_args[@]}" -f "$root/supabase/migrations/202612010020_change_student_handle.sql" >/dev/null
 psql "${psql_args[@]}" -f "$root/supabase/migrations/202612010021_account_restriction_appeals.sql" >/dev/null
 psql "${psql_args[@]}" -f "$root/supabase/migrations/202612010022_video_post_media.sql" >/dev/null
+psql "${psql_args[@]}" -f "$root/supabase/migrations/20261202142150_private_message_media.sql" >/dev/null
+psql "${psql_args[@]}" -f "$root/supabase/migrations/20261202145137_private_message_presence.sql" >/dev/null
+psql "${psql_args[@]}" -f "$root/supabase/migrations/20261202150227_private_message_realtime_authorization.sql" >/dev/null
+psql "${psql_args[@]}" -f "$root/supabase/migrations/20261202150637_private_presence_partner_privacy.sql" >/dev/null
+psql "${psql_args[@]}" -f "$root/supabase/migrations/20261202152000_post_audience_controls.sql" >/dev/null
 psql "${psql_args[@]}" -f "$root/supabase/tests/short-handles.sql"
 psql "${psql_args[@]}" -c "delete from auth.users where id = '33333333-3333-4333-8333-333333333333';" >/dev/null
 psql "${psql_args[@]}" -f "$root/supabase/tests/access-control.sql"
@@ -59,4 +64,7 @@ psql "${psql_args[@]}" -f "$root/supabase/tests/student-verification.sql"
 psql "${psql_args[@]}" -f "$root/supabase/tests/student-handles-change.sql"
 psql "${psql_args[@]}" -f "$root/supabase/tests/account-restriction-appeals.sql"
 psql "${psql_args[@]}" -f "$root/supabase/tests/video-post-media.sql"
+psql "${psql_args[@]}" -f "$root/supabase/tests/private-message-media.sql"
+psql "${psql_args[@]}" -f "$root/supabase/tests/private-message-presence.sql"
+psql "${psql_args[@]}" -f "$root/supabase/tests/post-audience.sql"
 echo "Passed isolated schema and ownership tests. Supabase Auth/Storage API integration still requires a live project."

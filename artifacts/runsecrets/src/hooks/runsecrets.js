@@ -1,4 +1,4 @@
-import { createContext, createElement, useContext, useEffect, useState } from "react";
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { legacyProfileId } from "../lib/profile-handle";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getAuthProviders, isSupabaseConfigured, requireSupabase, supabase, unwrap, uploadStorageFile } from "../lib/supabase";
@@ -7,13 +7,14 @@ import useBackendStatus from "./useBackendStatus";
 import { safeNextPath } from "../lib/auth-navigation";
 import { getActivityScore } from "../lib/post-metrics";
 import { inspectPostMediaFile, isVideoPostMedia } from "../lib/post-media";
+import { inspectPrivateMessageMedia, PRIVATE_MESSAGE_MEDIA_BUCKET } from "../lib/private-message-media";
 
 export { isSupabaseConfigured };
 const SessionContext = createContext(null);
 const publicProfile = "id,username,display_name,avatar_seed,bio,school,student_verified,created_at";
 const ownProfileFields = `${publicProfile},handle_changed_at`;
 const postFields = `id,author_id,body,category,content_warning,media_url,media_path,community_id,is_quote,quote_post_id,created_at,author:profiles!posts_author_id_fkey(${publicProfile}),community:communities!posts_community_id_fkey(name,slug,visibility),likes(user_id),bookmarks(user_id),reposts(user_id),comments(count)`;
-const accountPreferenceFields = "private_account,show_sensitive_content,notify_likes,notify_comments,notify_follows,notify_reposts,notify_messages,message_permission,story_visibility,notify_stories,reduce_motion";
+const accountPreferenceFields = "private_account,show_sensitive_content,notify_likes,notify_comments,notify_follows,notify_reposts,notify_messages,message_permission,show_activity_status,story_visibility,notify_stories,reduce_motion";
 export const defaultAccountPreferences = Object.freeze({
   private_account: false,
   show_sensitive_content: false,
@@ -23,6 +24,7 @@ export const defaultAccountPreferences = Object.freeze({
   notify_reposts: true,
   notify_messages: true,
   message_permission: "everyone",
+  show_activity_status: true,
   story_visibility: "everyone",
   notify_stories: true,
   reduce_motion: false,
@@ -1038,7 +1040,7 @@ export function usePrivateMessages(conversationId) {
     queryFn: async () => {
       const db = requireSupabase();
       const messages = unwrap(await db.from("private_messages")
-        .select(`id,conversation_id,sender_id,body,created_at,deleted_at,reply_to_id,
+        .select(`id,conversation_id,sender_id,body,attachment_path,attachment_kind,created_at,delivered_at,deleted_at,reply_to_id,
           sender:profiles!private_messages_sender_id_fkey(${publicProfile})`)
         .eq("conversation_id", conversationId).order("created_at", { ascending: true }).limit(200));
       if (!messages.length) return [];
@@ -1046,7 +1048,7 @@ export function usePrivateMessages(conversationId) {
       const [reactionRows, replyRows] = await Promise.all([
         db.rpc("list_private_message_reactions", { target_message_ids: messages.map((message) => message.id) }),
         replyIds.length
-          ? db.from("private_messages").select("id,sender_id,body,deleted_at").in("id", replyIds)
+          ? db.from("private_messages").select("id,sender_id,body,attachment_kind,deleted_at").in("id", replyIds)
           : Promise.resolve({ data: [], error: null }),
       ]);
       const reactions = unwrap(reactionRows);
@@ -1069,6 +1071,140 @@ export function usePrivateMessages(conversationId) {
       }));
     },
     placeholderData: [], refetchInterval: 5_000, retry: false, meta: { private: true },
+  });
+}
+
+export function usePrivateConversationRealtime(conversationId, username, showActivityStatus = true) {
+  const { user } = useSession();
+  const [otherOnline, setOtherOnline] = useState(false);
+  const [otherTyping, setOtherTyping] = useState(false);
+  const channelsRef = useRef({
+    typing: null, connected: false, username: "", lastTypingAt: 0, stopTimer: null,
+  });
+
+  useEffect(() => {
+    const current = { typing: null, connected: false, username, lastTypingAt: 0, stopTimer: null };
+    channelsRef.current = current;
+    setOtherOnline(false);
+    setOtherTyping(false);
+    if (!isSupabaseConfigured || !user || !conversationId || !username) return undefined;
+
+    let active = true;
+    const client = requireSupabase();
+    const typingChannel = client.channel(`runsecrets:typing:${conversationId}`, {
+      config: { private: true },
+    });
+    current.typing = typingChannel;
+    typingChannel.on("broadcast", { event: "typing" }, (event) => {
+      if (!active) return;
+      const payload = event?.payload || {};
+      if (!payload.username || payload.username === username) return;
+      setOtherTyping(Boolean(payload.typing));
+      if (current.stopTimer) clearTimeout(current.stopTimer);
+      current.stopTimer = payload.typing
+        ? window.setTimeout(() => setOtherTyping(false), 4_000)
+        : null;
+    });
+    let presenceChannel;
+    if (showActivityStatus) {
+      presenceChannel = client.channel(`runsecrets:presence:${conversationId}`, {
+        config: { private: true, presence: { key: username } },
+      });
+      presenceChannel.on("presence", { event: "sync" }, () => {
+        if (!active) return;
+        const state = presenceChannel.presenceState();
+        const isOnline = Object.entries(state).some(([key, entries]) =>
+          key !== username && entries.some((entry) => entry?.username));
+        setOtherOnline(isOnline);
+      });
+    }
+
+    void (async () => {
+      try {
+        await client.realtime.setAuth();
+      } catch {
+        return;
+      }
+      if (!active) return;
+      typingChannel.subscribe((status) => {
+        if (active) current.connected = status === "SUBSCRIBED";
+      });
+      presenceChannel?.subscribe((status) => {
+        if (active && status === "SUBSCRIBED") {
+          void presenceChannel.track({ username, onlineAt: new Date().toISOString() });
+        }
+      });
+    })();
+    return () => {
+      active = false;
+      if (current.stopTimer) clearTimeout(current.stopTimer);
+      current.connected = false;
+      current.typing = null;
+      setOtherOnline(false);
+      setOtherTyping(false);
+      if (presenceChannel) {
+        void presenceChannel.untrack().catch(() => {});
+        void client.removeChannel(presenceChannel).catch(() => {});
+      }
+      void client.removeChannel(typingChannel).catch(() => {});
+    };
+  }, [user?.id, conversationId, username, showActivityStatus]);
+
+  const sendTyping = useCallback((typing) => {
+    const current = channelsRef.current;
+    const channel = current.typing;
+    if (!channel || !current.connected) return;
+    const broadcast = (isTyping) => {
+      void channel.send({
+        type: "broadcast",
+        event: "typing",
+        payload: { username, typing: isTyping },
+      }).catch(() => {});
+    };
+    if (!typing) {
+      if (current.stopTimer) clearTimeout(current.stopTimer);
+      current.stopTimer = null;
+      broadcast(false);
+      return;
+    }
+    if (Date.now() - current.lastTypingAt >= 1_000) {
+      current.lastTypingAt = Date.now();
+      broadcast(true);
+    }
+    if (current.stopTimer) clearTimeout(current.stopTimer);
+    current.stopTimer = window.setTimeout(() => {
+      current.stopTimer = null;
+      broadcast(false);
+    }, 3_000);
+  }, [username]);
+
+  return { otherOnline: Boolean(showActivityStatus && otherOnline), otherTyping, sendTyping };
+}
+
+export function usePrivateMessageMedia(conversationId, messages = []) {
+  const { user } = useSession();
+  const attachmentPaths = useMemo(
+    () => [...new Set(messages.filter((message) => !message.deleted_at && message.attachment_path)
+      .map((message) => message.attachment_path))],
+    [messages],
+  );
+  return useQuery({
+    queryKey: ["private-message-media", user?.id, conversationId, attachmentPaths],
+    enabled: isSupabaseConfigured && Boolean(user && conversationId && attachmentPaths.length),
+    queryFn: async () => {
+      const rows = unwrap(await requireSupabase().storage.from(PRIVATE_MESSAGE_MEDIA_BUCKET)
+        .createSignedUrls(attachmentPaths, 15 * 60));
+      const media = Object.fromEntries(rows.filter((row) => row.path && row.signedUrl)
+        .map((row) => [row.path, row.signedUrl]));
+      if (Object.keys(media).length !== attachmentPaths.length) {
+        throw new Error("A private message attachment could not be opened.");
+      }
+      return media;
+    },
+    staleTime: 14 * 60 * 1000,
+    placeholderData: {},
+    retry: false,
+    meta: { private: true },
   });
 }
 
@@ -1108,9 +1244,39 @@ export function useSendPrivateMessage() {
   const { user } = useSession();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async ({ conversationId, body, replyToId = null }) => {
+    mutationFn: async ({ conversationId, body, replyToId = null, attachment = null, onUploadProgress = () => {} }) => {
       requireUser(user);
       const db = requireSupabase();
+      if (attachment) {
+        const media = inspectPrivateMessageMedia(attachment);
+        const fileId = globalThis.crypto?.randomUUID?.();
+        if (!fileId) throw new Error("This browser cannot create a secure private upload.");
+        const attachmentPath = `${conversationId}/${user.id}/${fileId}.${media.extension}`;
+        let uploaded = false;
+        try {
+          await uploadStorageFile(PRIVATE_MESSAGE_MEDIA_BUCKET, attachmentPath, new File(
+            [attachment],
+            `${fileId}.${media.extension}`,
+            { type: media.mime },
+          ), onUploadProgress);
+          uploaded = true;
+          return unwrap(await db.rpc("send_private_message_with_attachment", {
+            target_conversation_id: conversationId,
+            message_body: body || null,
+            target_attachment_path: attachmentPath,
+            target_attachment_kind: media.kind,
+            target_reply_id: replyToId,
+          }));
+        } catch (error) {
+          if (uploaded) {
+            const { error: cleanupError } = await db.storage.from(PRIVATE_MESSAGE_MEDIA_BUCKET).remove([attachmentPath]);
+            if (cleanupError) {
+              throw new Error(`${error?.message || "The message could not be sent."} Its private upload could not be cleaned up.`);
+            }
+          }
+          throw error;
+        }
+      }
       if (replyToId) {
         return unwrap(await db.rpc("send_private_message_reply", {
           target_conversation_id: conversationId,
@@ -1174,7 +1340,13 @@ export function useDeletePrivateMessage() {
   return useMutation({
     mutationFn: async ({ messageId }) => {
       requireUser(user);
-      return unwrap(await requireSupabase().rpc("delete_private_message", { target_message_id: messageId }));
+      const db = requireSupabase();
+      const message = unwrap(await db.from("private_messages").select("attachment_path")
+        .eq("id", messageId).maybeSingle());
+      const result = unwrap(await db.rpc("delete_private_message", { target_message_id: messageId }));
+      if (!message?.attachment_path) return { result, cleanupPending: false };
+      const { error } = await db.storage.from(PRIVATE_MESSAGE_MEDIA_BUCKET).remove([message.attachment_path]);
+      return { result, cleanupPending: Boolean(error) };
     },
     onSuccess: () => {
       client.invalidateQueries({ queryKey: ["private-messages"] });

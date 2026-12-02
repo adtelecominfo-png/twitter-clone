@@ -9,6 +9,7 @@ const corsHeaders = {
 const PAGE_SIZE = 500;
 const MAX_FILES = 5000;
 const MAX_COMMUNITIES = 2000;
+const MAX_CONVERSATIONS = 2000;
 const buckets = ["post-media", "protected-post-media", "story-media"];
 
 function respond(body: Record<string, unknown>, status = 200) {
@@ -127,6 +128,26 @@ Deno.serve(async (request) => {
         `${communityId}/${user.id}`, paths, visited,
       );
       files.push(...paths.map((path) => ({ bucket: "private-community-media", path })));
+      if (files.length > MAX_FILES) throw new Error("This account has too many stored files for automatic cleanup.");
+    }
+
+    const conversationIds = new Set<string>();
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+      const { data, error } = await admin.from("private_conversation_members")
+        .select("conversation_id").eq("user_id", user.id).range(offset, offset + PAGE_SIZE - 1);
+      if (error) throw new Error("Could not inspect private conversations before cleanup.");
+      for (const row of data || []) {
+        if (row.conversation_id) conversationIds.add(row.conversation_id);
+      }
+      if (conversationIds.size > MAX_CONVERSATIONS) {
+        throw new Error("This account has too many private conversations for automatic media cleanup.");
+      }
+      if (!data || data.length < PAGE_SIZE) break;
+    }
+    for (const conversationId of conversationIds) {
+      const paths: string[] = [];
+      await listFilesAtPrefix(admin.storage, "private-message-media", conversationId, paths, visited);
+      files.push(...paths.map((path) => ({ bucket: "private-message-media", path })));
       if (files.length > MAX_FILES) throw new Error("This account has too many stored files for automatic cleanup.");
     }
 

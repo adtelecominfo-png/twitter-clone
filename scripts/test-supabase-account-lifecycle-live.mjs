@@ -110,6 +110,29 @@ try {
     body: `Keep this other student's post ${randomUUID()}`,
   }).select("id").single(), "Create another student's community post");
   checked(await service.from("account_preferences").update({ private_account: false }).eq("user_id", student.id), "Restore public account preference");
+  const messageRequest = checked(await student.client.rpc("request_private_message", {
+    target_user_id: otherStudent.id,
+    first_message: `Temporary private conversation ${randomUUID()}`,
+  }), "Create private conversation for media cleanup");
+  const conversationId = checked(await otherStudent.client.rpc("respond_private_message_request", {
+    target_request_id: messageRequest.request_id,
+    accept_request: true,
+  }), "Accept private conversation for media cleanup");
+  const privateMessageFile = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
+  for (const account of [student, otherStudent]) {
+    const path = `${conversationId}/${account.id}/${randomUUID()}.png`;
+    checked(await account.client.storage.from("private-message-media").upload(path, privateMessageFile, {
+      contentType: "image/png",
+    }), "Upload private message media for account-deletion cleanup");
+    checked(await account.client.rpc("send_private_message_with_attachment", {
+      target_conversation_id: conversationId,
+      message_body: "Temporary media cleanup check",
+      target_attachment_path: path,
+      target_attachment_kind: "photo",
+      target_reply_id: null,
+    }), "Send private message media for account-deletion cleanup");
+    uploads.push({ bucket: "private-message-media", path });
+  }
   const studentPostWithReply = checked(await student.client.from("posts").insert({
     author_id: student.id, body: `Temporary post with a reply ${randomUUID()}`,
   }).select("id").single(), "Create temporary post with reply");

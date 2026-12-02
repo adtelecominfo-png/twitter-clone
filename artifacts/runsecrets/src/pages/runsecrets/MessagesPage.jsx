@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { FiArrowLeft, FiCheck, FiCornerUpLeft, FiFlag, FiMessageCircle, FiSearch, FiSend, FiSmile, FiTrash2, FiX } from "react-icons/fi";
+import { FiArrowLeft, FiCheck, FiCornerUpLeft, FiFlag, FiImage, FiMessageCircle, FiMic, FiSearch, FiSend, FiSmile, FiStopCircle, FiTrash2, FiX } from "react-icons/fi";
 import Avatar from "../../components/runsecrets/Avatar";
-import { useSession } from "../../hooks/runsecrets";
+import { useAccountPreferences, useSession } from "../../hooks/runsecrets";
+import { inspectPrivateMessageMedia, privateMessageMediaLabel } from "../../lib/private-message-media";
 import {
   useDeletePrivateMessage,
   useMarkPrivateConversationRead,
+  usePrivateConversationRealtime,
   usePrivateConversations,
+  usePrivateMessageMedia,
   usePrivateMessages,
   usePrivateMessageRequests,
   useDirectProfile,
@@ -19,11 +22,18 @@ import {
 
 const shortDate = (value) => value ? new Date(value).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
 const MESSAGE_REACTIONS = ["💛", "😂", "😮", "😢", "🙌", "👀"];
+const MAX_VOICE_SECONDS = 180;
+const attachmentSummary = (message) => message?.body || privateMessageMediaLabel(message?.attachment_kind);
+const durationLabel = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
 export default function MessagesPage() {
   const { conversationId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const { profile } = useSession();
+  const accountPreferences = useAccountPreferences();
+  const showActivityStatus = !accountPreferences.isFetching && !accountPreferences.error
+    && accountPreferences.data?.show_activity_status !== false;
+  const privateRealtime = usePrivateConversationRealtime(conversationId, profile?.username, showActivityStatus);
   const navigate = useNavigate();
   const recipientId = searchParams.get("to");
   const directProfile = useDirectProfile(recipientId);
@@ -38,6 +48,11 @@ export default function MessagesPage() {
   const markRead = useMarkPrivateConversationRead();
   const messageQuery = usePrivateMessages(conversationId);
   const [messageBody, setMessageBody] = useState("");
+  const [attachment, setAttachment] = useState(null);
+  const [attachmentPreviewUrl, setAttachmentPreviewUrl] = useState("");
+  const [recording, setRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [replyTo, setReplyTo] = useState(null);
   const [reactionMenuId, setReactionMenuId] = useState("");
   const [reportMessageId, setReportMessageId] = useState("");
@@ -50,13 +65,54 @@ export default function MessagesPage() {
   const [search, setSearch] = useState("");
   const listEnd = useRef(null);
   const lastReadId = useRef("");
+  const mediaInput = useRef(null);
+  const recorderRef = useRef(null);
+  const microphoneRef = useRef(null);
+  const recordingStartRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      recorderRef.current?.stop();
+      microphoneRef.current?.getTracks().forEach((track) => track.stop());
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!attachment?.file) {
+      setAttachmentPreviewUrl("");
+      return undefined;
+    }
+    const url = URL.createObjectURL(attachment.file);
+    setAttachmentPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [attachment]);
+
+  useEffect(() => {
+    if (!recording) return undefined;
+    const interval = window.setInterval(() => {
+      const elapsed = Math.floor((Date.now() - recordingStartRef.current) / 1000);
+      setRecordingSeconds(elapsed);
+      if (elapsed >= MAX_VOICE_SECONDS) recorderRef.current?.stop();
+    }, 500);
+    return () => window.clearInterval(interval);
+  }, [recording]);
 
   useEffect(() => {
     setTab(searchParams.get("tab") === "requests" ? "requests" : "inbox");
   }, [searchParams]);
 
   const conversation = conversations.data?.find((item) => item.conversation_id === conversationId);
+  const presenceLabel = privateRealtime.otherTyping
+    ? "Typing…"
+    : accountPreferences.isFetching ? "Checking activity status…"
+      : accountPreferences.error ? "Status unavailable"
+        : !showActivityStatus ? "Activity sharing off"
+          : privateRealtime.otherOnline ? "Online now" : "Not currently online";
   const messages = messageQuery.data || [];
+  const messageMediaQuery = usePrivateMessageMedia(conversationId, messages);
   const incoming = requests.data?.filter((item) => item.recipient_id === profile?.id && item.status === "pending") || [];
   const outgoing = requests.data?.filter((item) => item.sender_id === profile?.id && item.status === "pending") || [];
   const pendingIncomingCount = incoming.length;
@@ -84,6 +140,10 @@ export default function MessagesPage() {
     setReportReason("");
     setMessageActionError("");
     setMessageActionNotice("");
+    setMessageBody("");
+    setAttachment(null);
+    setUploadProgress(0);
+    recorderRef.current?.stop();
   }, [conversationId]);
 
   const submitRequest = async (event) => {
@@ -109,14 +169,88 @@ export default function MessagesPage() {
 
   const submitMessage = async (event) => {
     event.preventDefault();
-    if (!messageBody.trim() || !conversationId) return;
+    if ((!messageBody.trim() && !attachment) || !conversationId || recording) return;
+    privateRealtime.sendTyping(false);
     setComposerError("");
     try {
-      await send.mutateAsync({ conversationId, body: messageBody.trim(), replyToId: replyTo?.id || null });
+      await send.mutateAsync({
+        conversationId,
+        body: messageBody.trim(),
+        replyToId: replyTo?.id || null,
+        attachment: attachment?.file || null,
+        onUploadProgress: setUploadProgress,
+      });
       setMessageBody("");
+      setAttachment(null);
+      setUploadProgress(0);
       setReplyTo(null);
     } catch (error) {
       setComposerError(error?.message || "Your message could not be sent. The draft is still here.");
+    }
+  };
+
+  const chooseAttachment = (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      const media = inspectPrivateMessageMedia(file);
+      setAttachment({ file, kind: media.kind });
+      setComposerError("");
+    } catch (error) {
+      setComposerError(error?.message || "That file cannot be attached.");
+    }
+  };
+
+  const stopVoiceRecording = () => {
+    if (recorderRef.current?.state === "recording") recorderRef.current.stop();
+  };
+
+  const startVoiceRecording = async () => {
+    setComposerError("");
+    if (!navigator.mediaDevices?.getUserMedia || typeof window.MediaRecorder === "undefined") {
+      setComposerError("Voice recording is not available in this browser. Try a supported mobile or desktop browser.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const supportedTypes = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"];
+      const mimeType = supportedTypes.find((type) => window.MediaRecorder.isTypeSupported?.(type));
+      const recorder = mimeType
+        ? new window.MediaRecorder(stream, { mimeType })
+        : new window.MediaRecorder(stream);
+      const chunks = [];
+      microphoneRef.current = stream;
+      recorderRef.current = recorder;
+      recorder.addEventListener("dataavailable", (event) => {
+        if (event.data?.size) chunks.push(event.data);
+      });
+      recorder.addEventListener("stop", () => {
+        stream.getTracks().forEach((track) => track.stop());
+        if (microphoneRef.current === stream) microphoneRef.current = null;
+        if (recorderRef.current === recorder) recorderRef.current = null;
+        if (!mountedRef.current) return;
+        setRecording(false);
+        const canonicalMime = (recorder.mimeType || "audio/webm").split(";")[0].toLowerCase();
+        const extension = canonicalMime === "audio/mp4" ? "m4a" : canonicalMime === "audio/ogg" ? "ogg" : "webm";
+        const blob = new Blob(chunks, { type: canonicalMime });
+        const voiceFile = new File([blob], `voice-note.${extension}`, { type: canonicalMime });
+        try {
+          inspectPrivateMessageMedia(voiceFile, "voice");
+          setAttachment({ file: voiceFile, kind: "voice" });
+          setComposerError("");
+        } catch (error) {
+          setComposerError(error?.message || "This voice note could not be attached.");
+        }
+      }, { once: true });
+      recordingStartRef.current = Date.now();
+      setRecordingSeconds(0);
+      recorder.start(500);
+      setRecording(true);
+    } catch {
+      microphoneRef.current?.getTracks().forEach((track) => track.stop());
+      microphoneRef.current = null;
+      setComposerError("Microphone access was blocked. Allow microphone access and try again.");
     }
   };
 
@@ -158,25 +292,34 @@ export default function MessagesPage() {
     if (!window.confirm("Delete this message for both students?")) return;
     setComposerError("");
     try {
-      await remove.mutateAsync({ messageId });
+      const result = await remove.mutateAsync({ messageId });
+      if (result?.cleanupPending) {
+        setMessageActionNotice("The message is deleted. Its private media could not be removed, but is no longer available in the conversation.");
+      }
     } catch (error) {
       setComposerError(error?.message || "That message could not be deleted.");
     }
   };
 
   if (conversationId) {
-    return <section className="messages-page">
-      <header className="messages-thread-header">
+    return <section className="messages-page messages-thread-page">
+       <header className="messages-thread-header">
         <Link to="/messages" aria-label="Back to messages" className="messages-back"><FiArrowLeft/></Link>
         {conversation ? <>
           <Avatar profile={{ username: conversation.other_username, display_name: conversation.other_display_name, avatar_seed: conversation.other_avatar_seed }} size="sm"/>
-          <Link to={`/profile/${conversation.other_username}`} className="min-w-0 flex-1 truncate text-sm font-bold text-[#e9e3ef]">
-            {conversation.other_display_name || conversation.other_username}
-          </Link>
+           <div className="messages-thread-identity">
+             <Link to={`/profile/${conversation.other_username}`} className="min-w-0 truncate text-sm font-bold text-[#e9e3ef]">
+               {conversation.other_display_name || conversation.other_username}
+             </Link>
+             <span className={`messages-presence ${privateRealtime.otherOnline ? "online" : ""}`} data-testid="private-presence-status" aria-live="polite">
+               <i aria-hidden="true"/>{presenceLabel}
+             </span>
+           </div>
         </> : <div className="flex-1 text-sm font-bold text-[#e9e3ef]">{conversations.isLoading ? "Loading conversation…" : "Private conversation"}</div>}
       </header>
       {conversation && <div className="messages-search"><FiSearch aria-hidden="true"/><input value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Search messages in this conversation" placeholder="Search this conversation"/></div>}
       {messageQuery.error && <div role="alert" className="messages-error">This conversation is unavailable. It may have been blocked or removed.</div>}
+      {messageMediaQuery.error && <div role="alert" className="messages-error">A private attachment could not be opened. Refresh the conversation and try again.</div>}
       {conversations.error && <div role="alert" className="messages-error">Your conversations could not be loaded. Try refreshing the page.</div>}
       {conversation && <div className="messages-thread" aria-label="Private messages">
         {messageQuery.isLoading && !messages.length && <p className="messages-empty">Loading your conversation…</p>}
@@ -191,10 +334,19 @@ export default function MessagesPage() {
                 onClick={() => document.getElementById(`private-message-${item.reply_to_id}`)?.scrollIntoView({ behavior: "smooth", block: "center" })}
                 aria-label="Jump to the message this reply refers to">
                 <strong>{replySender}</strong>
-                <span>{item.reply_to?.deleted_at ? "Message deleted" : item.reply_to?.body || "Message unavailable."}</span>
+                <span>{item.reply_to?.deleted_at ? "Message deleted" : attachmentSummary(item.reply_to)}</span>
               </button>}
-              <p className={item.deleted_at ? "message-deleted" : "whitespace-pre-wrap break-words"}>{item.deleted_at ? "Message deleted" : item.body}</p>
-              <div className="message-meta"><time dateTime={item.created_at}>{shortDate(item.created_at)}</time>{mine && !item.deleted_at && <button type="button" aria-label="Delete message" title="Delete for both students" disabled={remove.isPending} onClick={() => deleteMessage(item.id)}><FiTrash2/></button>}</div>
+              {item.deleted_at && <p className="message-deleted">Message deleted</p>}
+              {!item.deleted_at && item.body && <p className="whitespace-pre-wrap break-words">{item.body}</p>}
+              {!item.deleted_at && item.attachment_path && (messageMediaQuery.data?.[item.attachment_path]
+                ? <div className="private-message-media">
+                  {item.attachment_kind === "photo" && <img src={messageMediaQuery.data[item.attachment_path]} alt="Private message photo" loading="lazy"/>}
+                  {item.attachment_kind === "video" && <video src={messageMediaQuery.data[item.attachment_path]} controls playsInline preload="metadata" aria-label="Private message video"/>}
+                  {item.attachment_kind === "voice" && <div className="private-message-voice"><span><FiMic aria-hidden="true"/>Voice note</span>
+                    <audio src={messageMediaQuery.data[item.attachment_path]} controls preload="metadata" aria-label="Private voice note"/></div>}
+                </div>
+                : <p className="message-media-loading">Loading private {privateMessageMediaLabel(item.attachment_kind).toLowerCase()}…</p>)}
+               <div className="message-meta"><time dateTime={item.created_at}>{shortDate(item.created_at)}</time>{mine && !item.deleted_at && <span className="message-delivery" aria-label={item.delivered_at ? "Delivered" : "Sent"}>{item.delivered_at ? <><FiCheck aria-hidden="true"/>Delivered</> : "Sent"}</span>}{mine && !item.deleted_at && <button type="button" aria-label="Delete message" title="Delete for both students" disabled={remove.isPending} onClick={() => deleteMessage(item.id)}><FiTrash2/></button>}</div>
               {!item.deleted_at && <>
                 {item.reactions?.length > 0 && <div className="message-reactions" aria-label="Message reactions">
                   {item.reactions.map((reaction) => <button type="button" key={reaction.emoji}
@@ -242,15 +394,46 @@ export default function MessagesPage() {
       {conversation && <form onSubmit={submitMessage} className="message-composer">
         {replyTo && <div className="message-replying">
           <div><strong>Replying to {replyTo.sender_id === profile?.id ? "your message" : conversation.other_display_name || conversation.other_username}</strong>
-            <span>{replyTo.body}</span></div>
+            <span>{attachmentSummary(replyTo)}</span></div>
           <button type="button" aria-label="Cancel reply" onClick={() => setReplyTo(null)}><FiX/></button>
         </div>}
         {messageActionError && <p role="alert" className="messages-error">{messageActionError}</p>}
         {messageActionNotice && <p role="status" className="messages-notice">{messageActionNotice}</p>}
+        {attachment && <div className="message-attachment-preview">
+          {attachmentPreviewUrl && attachment.kind === "photo" && <img src={attachmentPreviewUrl} alt="Selected private photo preview"/>}
+          {attachmentPreviewUrl && attachment.kind === "video" && <video src={attachmentPreviewUrl} controls playsInline preload="metadata" aria-label="Selected private video preview"/>}
+          {attachmentPreviewUrl && attachment.kind === "voice" && <audio src={attachmentPreviewUrl} controls aria-label="Recorded voice note preview"/>}
+          <span>{privateMessageMediaLabel(attachment.kind)} ready to send</span>
+          <button type="button" aria-label="Remove selected attachment" disabled={send.isPending}
+            onClick={() => { setAttachment(null); setUploadProgress(0); }}><FiX/></button>
+        </div>}
         <label className="sr-only" htmlFor="private-message-draft">Write a private message</label>
-        <textarea id="private-message-draft" value={messageBody} maxLength={4000} rows={2} onChange={(event) => setMessageBody(event.target.value)}
+        <textarea id="private-message-draft" value={messageBody} maxLength={4000} rows={2}
+          onChange={(event) => { const value = event.target.value; setMessageBody(value); privateRealtime.sendTyping(Boolean(value.trim())); }}
+          onBlur={() => privateRealtime.sendTyping(false)}
           placeholder="Write a private message…" className="field min-h-12 min-w-0 flex-1 resize-y px-3 py-2.5 text-sm"/>
-        <button type="submit" aria-label="Send private message" disabled={!messageBody.trim() || send.isPending} className="message-send"><FiSend/>{send.isPending ? "Sending…" : "Send"}</button>
+        <div className="message-attachment-tools">
+          <input ref={mediaInput} id="private-message-media" className="sr-only" type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm"
+            aria-label="Choose a private photo or video" disabled={send.isPending || recording} onChange={chooseAttachment}/>
+          <label htmlFor="private-message-media" className={`message-attachment-button ${send.isPending || recording ? "is-disabled" : ""}`}>
+            <FiImage aria-hidden="true"/>Photo/video
+          </label>
+          {recording
+            ? <button type="button" className="message-attachment-button is-recording" onClick={stopVoiceRecording} aria-label="Stop voice recording">
+              <FiStopCircle aria-hidden="true"/>Stop {durationLabel(recordingSeconds)}
+            </button>
+            : <button type="button" className="message-attachment-button" onClick={startVoiceRecording}
+              disabled={send.isPending || Boolean(attachment)} aria-label="Record voice note"><FiMic aria-hidden="true"/>Voice note</button>}
+          <span className="message-attachment-hint">Photos 5 MB · videos 50 MB · voice up to 3 min</span>
+        </div>
+        {send.isPending && attachment && <div className="message-upload-progress" role="progressbar"
+          aria-label="Uploading private attachment" aria-valuemin="0" aria-valuemax="100" aria-valuenow={uploadProgress}>
+          <span style={{ width: `${uploadProgress}%` }}/><small>{uploadProgress >= 100 ? "Sending…" : `Uploading ${uploadProgress}%`}</small>
+        </div>}
+        <button type="submit" aria-label="Send private message" disabled={(!messageBody.trim() && !attachment) || send.isPending || recording} className="message-send">
+          <FiSend/>{send.isPending ? attachment ? "Uploading…" : "Sending…" : "Send"}
+        </button>
         {composerError && <p role="alert" className="messages-error">{composerError}</p>}
       </form>}
       {!conversation && !conversations.isLoading && <div className="messages-empty"><p>This conversation is not available.</p><Link to="/messages" className="mt-3 inline-block text-xs font-bold text-[#c9adff]">Back to messages</Link></div>}

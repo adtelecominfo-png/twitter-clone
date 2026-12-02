@@ -116,6 +116,10 @@ export function PrivacySettingsPage() {
           <option value="everyone">Anyone</option><option value="following">People I follow</option><option value="none">No one</option>
         </select>
       </label>
+      <PreferenceToggle label="Show when I'm online"
+        description="Turn this off to hide your online status and stop seeing other students’ status."
+        checked={preferences.show_activity_status} disabled={query.isLoading || mutation.isPending}
+        onChange={(value) => change("show_activity_status", value)}/>
       <PreferenceStatus query={query} mutation={mutation} error={error}/>
     </section>
     <section className="settings-panel">

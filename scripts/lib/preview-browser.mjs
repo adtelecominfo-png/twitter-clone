@@ -10,6 +10,7 @@ export async function openPreviewBrowser(base) {
   const directory = await mkdtemp(path.join(os.tmpdir(), "runsecrets-live-browser-"));
   const chrome = spawn(process.env.CHROMIUM_PATH || "chromium", [
     "--headless", "--no-sandbox", "--disable-dev-shm-usage",
+    "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
     "--remote-debugging-port=9224", `--user-data-dir=${directory}`, "about:blank",
   ], { stdio: "ignore" });
   let socket;

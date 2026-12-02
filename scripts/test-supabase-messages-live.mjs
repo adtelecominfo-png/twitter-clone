@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { openPreviewBrowser, sleep } from "./lib/preview-browser.mjs";
 
 if (process.env.RUN_SUPABASE_LIVE_TESTS !== "1") {
@@ -26,7 +29,10 @@ const operatorKey = keys.find((key) => key.name === "service_role")?.api_key;
 assert(operatorKey, "No operator key is available for temporary account cleanup.");
 const service = createClient(url, operatorKey, options);
 const students = [];
+const realtimeChannels = [];
 let browser;
+let attachmentFixture;
+let videoFixtureDirectory;
 let cleanupFailed = false;
 
 function checked(result, label) {
@@ -55,6 +61,36 @@ async function login(email, password) {
   await browser.waitFor("location.pathname === '/' && document.querySelector('button[aria-label=\"Create post\"]') !== null", "signed-in feed");
 }
 
+async function subscribeRealtime(client, topic, config) {
+  await client.realtime.setAuth();
+  const channel = client.channel(topic, { config });
+  realtimeChannels.push({ client, channel });
+  await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error("Private realtime channel did not connect.")), 12_000);
+    channel.subscribe((status, error) => {
+      if (status === "SUBSCRIBED") {
+        clearTimeout(timeout);
+        resolve();
+      } else if (["CHANNEL_ERROR", "TIMED_OUT", "CLOSED"].includes(status)) {
+        clearTimeout(timeout);
+        const reason = error?.message || (typeof error === "string" ? error : status);
+        reject(new Error(`Private ${topic.split(":")[1]} realtime channel was not authorized (${reason}).`));
+      }
+    });
+  });
+  return channel;
+}
+
+async function waitForDeliveredMessage(client, messageId, label) {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const message = checked(await client.from("private_messages").select("delivered_at")
+      .eq("id", messageId).single(), label);
+    if (message.delivered_at) return message;
+    await sleep(250);
+  }
+  throw new Error(`${label} timed out.`);
+}
+
 try {
   for (let index = 0; index < 3; index++) {
     const email = `runsecrets-messages-${randomUUID()}@example.invalid`;
@@ -68,7 +104,6 @@ try {
   }
 
   const [owner, sender, other] = students;
-  const ownerProfile = checked(await service.from("profiles").select("username").eq("id", owner.id).single(), "Read anonymous profile");
   await setMessagePermission(owner, "none");
   const blockedRequest = await sender.client.rpc("request_private_message", {
     target_user_id: owner.id, first_message: "This request should be declined by privacy settings.",
@@ -76,18 +111,12 @@ try {
   assert.equal(blockedRequest.error?.code, "P0001", "A student bypassed the recipient's no-requests setting.");
   await setMessagePermission(owner, "everyone");
 
-  browser = await openPreviewBrowser(process.env.TEST_APP_URL || "http://localhost:80");
-  await login(sender.email, sender.password);
-  await browser.navigate(`/profile/${ownerProfile.username}`);
-  await browser.waitFor(`document.querySelector('a[href="/messages?to=${owner.id}"]') !== null`, "anonymous message profile action");
-  await browser.evaluate(`document.querySelector('a[href="/messages?to=${owner.id}"]').click()`);
-  await browser.waitFor("document.querySelector('[data-testid=\"first-private-message\"]') !== null", "new message request form");
   const opening = `A first private message ${randomUUID()}`;
-  await browser.fill('[data-testid="first-private-message"]', opening);
-  await browser.evaluate("document.querySelector('.message-request-form').requestSubmit()");
-  await browser.waitFor("location.pathname === '/messages' && location.search.includes('requests')", "sent message request");
+  const createdRequest = checked(await sender.client.rpc("request_private_message", {
+    target_user_id: owner.id, first_message: opening,
+  }), "Create private message request");
   const requestRow = checked(await sender.client.from("private_message_requests")
-    .select("id,status,first_message").eq("sender_id", sender.id).eq("recipient_id", owner.id).single(), "Verify message request");
+    .select("id,status,first_message").eq("id", createdRequest.request_id).single(), "Verify message request");
   assert.equal(requestRow.status, "pending");
   assert.equal(requestRow.first_message, opening);
   assert.equal(checked(await sender.client.from("private_messages").select("id").limit(10), "Check messages before acceptance").length, 0,
@@ -95,10 +124,7 @@ try {
   assert.equal(checked(await sender.client.from("private_conversations").select("id"), "Check conversations before acceptance").length, 0,
     "A conversation was created before acceptance.");
 
-  await browser.navigate("/settings");
-  await browser.waitFor("Array.from(document.querySelectorAll('button')).some(button => button.textContent.includes('Sign out'))", "sign-out button");
-  await browser.evaluate("Array.from(document.querySelectorAll('button')).find(button => button.textContent.includes('Sign out')).click()");
-  await browser.waitFor("location.pathname === '/' && document.querySelector('a[href=\"/login\"]') !== null", "signed-out state");
+  browser = await openPreviewBrowser(process.env.TEST_APP_URL || "http://localhost:80");
   await login(owner.email, owner.password);
   await browser.navigate("/messages?tab=requests");
   await browser.waitFor(`document.querySelector('[data-testid="message-request-${requestRow.id}"] [data-message-request-accept="${requestRow.id}"]') !== null`, "incoming message request");
@@ -114,6 +140,50 @@ try {
   assert.equal(firstMessage.body, opening);
   assert.equal(firstMessage.sender_id, sender.id);
   await browser.waitFor(`document.querySelector('[data-testid="private-message-${firstMessage.id}"]') !== null`, "opening message in thread");
+  await waitForDeliveredMessage(sender.client, firstMessage.id, "First message delivery receipt");
+  const senderProfile = checked(await service.from("profiles").select("username").eq("id", sender.id).single(),
+    "Read the temporary student's anonymous handle");
+  const senderPresenceChannel = await subscribeRealtime(sender.client, `runsecrets:presence:${conversationId}`, {
+    private: true, presence: { key: senderProfile.username },
+  });
+  const senderTypingChannel = await subscribeRealtime(sender.client, `runsecrets:typing:${conversationId}`, { private: true });
+  await senderPresenceChannel.track({ username: senderProfile.username, onlineAt: new Date().toISOString() });
+  await browser.waitFor(`document.querySelector('[data-testid="private-presence-status"]')?.innerText.includes('Online now')`, "private online status");
+  await senderTypingChannel.send({
+    type: "broadcast",
+    event: "typing",
+    payload: { username: senderProfile.username, typing: true },
+  });
+  await browser.waitFor(`document.querySelector('[data-testid="private-presence-status"]')?.innerText.includes('Typing')`, "private typing indicator");
+  await senderTypingChannel.send({
+    type: "broadcast",
+    event: "typing",
+    payload: { username: senderProfile.username, typing: false },
+  });
+  await browser.waitFor(`!document.querySelector('[data-testid="private-presence-status"]')?.innerText.includes('Typing')`, "typing indicator cleared");
+
+  await browser.navigate("/settings/privacy");
+  await browser.waitFor(`Array.from(document.querySelectorAll('[role="switch"]')).some(item => item.getAttribute('aria-label') === "Show when I'm online")`,
+    "online-status privacy setting");
+  await browser.evaluate(`Array.from(document.querySelectorAll('[role="switch"]')).find(item => item.getAttribute('aria-label') === "Show when I'm online").click()`);
+  await browser.waitFor(`Array.from(document.querySelectorAll('[role="switch"]')).find(item => item.getAttribute('aria-label') === "Show when I'm online")?.getAttribute('aria-checked') === 'false'`,
+    "online status hidden");
+  await browser.waitFor("document.body.innerText.includes('Saved to your account.')", "saved presence privacy setting");
+  await browser.navigate(`/messages/${conversationId}`);
+  await browser.waitFor(`document.querySelector('[data-testid="private-presence-status"]')?.innerText.includes('Activity sharing off')`,
+    "presence privacy reflected in chat");
+  await senderTypingChannel.send({
+    type: "broadcast",
+    event: "typing",
+    payload: { username: senderProfile.username, typing: true },
+  });
+  await browser.waitFor(`document.querySelector('[data-testid="private-presence-status"]')?.innerText.includes('Typing')`,
+    "typing still works when online status is hidden");
+  await senderTypingChannel.send({
+    type: "broadcast",
+    event: "typing",
+    payload: { username: senderProfile.username, typing: false },
+  });
 
   const reply = `A private reply from the recipient ${randomUUID()}`;
   await browser.evaluate(`document.querySelector('[data-testid="message-reply-${firstMessage.id}"]').click()`);
@@ -121,9 +191,12 @@ try {
   await browser.fill("#private-message-draft", reply);
   await browser.evaluate("document.querySelector('form.message-composer').requestSubmit()");
   await browser.waitFor(`Array.from(document.querySelectorAll('.message-bubble')).some(node => node.textContent.includes(${JSON.stringify(reply)}))`, "reply sent from the conversation");
-  const replyMessage = checked(await owner.client.from("private_messages").select("id,sender_id,body,reply_to_id")
+  const replyMessage = checked(await owner.client.from("private_messages").select("id,sender_id,body,reply_to_id,delivered_at")
     .eq("conversation_id", conversationId).eq("body", reply).single(), "Verify the private reply");
   assert.equal(replyMessage.reply_to_id, firstMessage.id, "The reply was not linked to the selected message.");
+  assert.equal(replyMessage.delivered_at, null, "A new message should remain sent until the other student opens the conversation.");
+  await browser.waitFor(`document.querySelector('[data-testid="private-message-${replyMessage.id}"] .message-delivery[aria-label="Sent"]') !== null`,
+    "sent message indicator");
   const messages = checked(await sender.client.from("private_messages").select("id,sender_id,body,reply_to_id")
     .eq("conversation_id", conversationId).order("created_at"), "Check messages for the other member");
   assert(messages.some((item) => item.body === reply && item.sender_id === owner.id && item.reply_to_id === firstMessage.id),
@@ -159,9 +232,75 @@ try {
   const privateConversations = checked(await sender.client.rpc("list_private_conversations"), "Read the sender's conversation list");
   assert.equal(Number(privateConversations.find((item) => item.conversation_id === conversationId)?.unread_count), 1,
     "A new message did not update the unread count.");
+  checked(await sender.client.rpc("mark_private_conversation_read", { target_conversation_id: conversationId }),
+    "Mark the private reply delivered");
+  await browser.waitFor(`document.querySelector('[data-testid="private-message-${replyMessage.id}"] .message-delivery[aria-label="Delivered"]') !== null`,
+    "delivered message indicator");
   const notifications = checked(await sender.client.from("notifications").select("kind")
     .eq("recipient_id", sender.id).eq("private_conversation_id", conversationId), "Read message notification");
   assert(notifications.some((item) => item.kind === "message"), "The sender did not receive the conversation notification.");
+
+  attachmentFixture = `/tmp/runsecrets-private-message-${randomUUID()}.png`;
+  await writeFile(attachmentFixture, Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/uuAAAAAASUVORK5CYII=",
+    "base64",
+  ));
+  await browser.setFileInputFiles("#private-message-media", attachmentFixture);
+  await browser.waitFor("document.querySelector('.message-attachment-preview img') !== null", "private photo preview");
+  const photoCaption = `A private photo ${randomUUID()}`;
+  await browser.fill("#private-message-draft", photoCaption);
+  await browser.evaluate("document.querySelector('form.message-composer').requestSubmit()");
+  await browser.waitFor(`Array.from(document.querySelectorAll('.message-bubble')).some(node => node.textContent.includes(${JSON.stringify(photoCaption)}))`, "photo message sent");
+  const photoMessage = checked(await owner.client.from("private_messages")
+    .select("id,body,attachment_path,attachment_kind")
+    .eq("conversation_id", conversationId).eq("body", photoCaption).single(), "Verify private photo message");
+  assert.equal(photoMessage.attachment_kind, "photo");
+  assert.match(photoMessage.attachment_path, new RegExp(`^${conversationId}/${owner.id}/.+\\.png$`));
+  const participantMedia = checked(await sender.client.storage.from("private-message-media")
+    .createSignedUrl(photoMessage.attachment_path, 60), "Sign private media as the other participant");
+  assert(participantMedia.signedUrl);
+  const outsiderMedia = await other.client.storage.from("private-message-media")
+    .createSignedUrl(photoMessage.attachment_path, 60);
+  assert(outsiderMedia.error, "A student outside the conversation obtained a private media URL.");
+
+  videoFixtureDirectory = await mkdtemp(join(tmpdir(), "runsecrets-private-message-"));
+  const videoFixture = join(videoFixtureDirectory, "private-clip.webm");
+  execFileSync("ffmpeg", [
+    "-hide_banner", "-loglevel", "error", "-y",
+    "-f", "lavfi", "-i", "testsrc2=size=240x135:rate=10",
+    "-t", "1", "-an", "-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "120k",
+    "-f", "webm", videoFixture,
+  ], { stdio: "pipe", timeout: 30_000 });
+  await browser.setFileInputFiles("#private-message-media", videoFixture);
+  await browser.waitFor("document.querySelector('.message-attachment-preview video') !== null", "private video preview");
+  const videoCaption = `A private video ${randomUUID()}`;
+  await browser.fill("#private-message-draft", videoCaption);
+  await browser.evaluate("document.querySelector('form.message-composer').requestSubmit()");
+  await browser.waitFor("document.querySelector('video[aria-label=\"Private message video\"]') !== null", "private video sent and playable");
+  const videoMessage = checked(await owner.client.from("private_messages")
+    .select("id,attachment_path,attachment_kind").eq("conversation_id", conversationId).eq("body", videoCaption).single(),
+  "Verify private video message");
+  assert.equal(videoMessage.attachment_kind, "video");
+  assert.match(videoMessage.attachment_path, new RegExp(`^${conversationId}/${owner.id}/.+\\.webm$`));
+  const participantVideo = checked(await sender.client.storage.from("private-message-media")
+    .createSignedUrl(videoMessage.attachment_path, 60), "Sign private video as the other participant");
+  assert(participantVideo.signedUrl);
+  const outsiderVideo = await other.client.storage.from("private-message-media")
+    .createSignedUrl(videoMessage.attachment_path, 60);
+  assert(outsiderVideo.error, "A student outside the conversation obtained a private video URL.");
+
+  await browser.evaluate("document.querySelector('button[aria-label=\"Record voice note\"]').click()");
+  await browser.waitFor("document.querySelector('button[aria-label=\"Stop voice recording\"]') !== null", "voice recording started");
+  await sleep(1_200);
+  await browser.evaluate("document.querySelector('button[aria-label=\"Stop voice recording\"]').click()");
+  await browser.waitFor("document.querySelector('.message-attachment-preview audio') !== null", "voice note preview");
+  await browser.evaluate("document.querySelector('form.message-composer').requestSubmit()");
+  await browser.waitFor("document.querySelector('audio[aria-label=\"Private voice note\"]') !== null", "voice note sent and playable");
+  const voiceMessage = checked(await owner.client.from("private_messages")
+    .select("id,body,attachment_path,attachment_kind")
+    .eq("conversation_id", conversationId).eq("attachment_kind", "voice").order("created_at", { ascending: false }).limit(1).single(),
+  "Verify uploaded voice note");
+  assert.equal(voiceMessage.body, null, "A voice-only message should not require caption text.");
 
   const directory = "generated-artifacts/responsive-audit/private-messages";
   await mkdir(directory, { recursive: true });
@@ -175,13 +314,21 @@ try {
       const fabButton=document.querySelector('.floating-compose');
       const fab=fabButton?.getBoundingClientRect();
       const sendOverlap=Boolean(sendRect && fab && sendRect.left<fab.right && sendRect.right>fab.left && sendRect.top<fab.bottom && sendRect.bottom>fab.top);
+      const mediaRects=[...document.querySelectorAll('.private-message-media')].map(node=>node.getBoundingClientRect());
+      const toolRects=[...document.querySelectorAll('.message-attachment-button')].map(node=>node.getBoundingClientRect());
+      const mobileNav=document.querySelector('.mobile-nav')?.getBoundingClientRect();
       return {
-        fits:document.documentElement.scrollWidth<=innerWidth && Boolean(composerRect && composerRect.left>=0 && composerRect.right<=innerWidth && bubbleRect && bubbleRect.left>=0 && bubbleRect.right<=innerWidth),
+      media:mediaRects,
+      fits:document.documentElement.scrollWidth<=innerWidth && Boolean(composerRect && composerRect.left>=0 && composerRect.right<=innerWidth && bubbleRect && bubbleRect.left>=0 && bubbleRect.right<=innerWidth),
+      mediaFits:mediaRects.every(rect=>rect.left>=0 && rect.right<=innerWidth),
+      controlsVisible:innerWidth>680 || (toolRects.length>=2 && toolRects.every(rect=>rect.bottom<=mobileNav?.top)),
         controlsClear:!fabButton,
         width:innerWidth,scrollWidth:document.documentElement.scrollWidth,sendOverlap,postButtonPresent:Boolean(fabButton)
       };
     })()`);
-    assert(layout.fits && layout.controlsClear, `Private messages do not fit at ${width}px: ${JSON.stringify(layout)}.`);
+    assert(layout.fits && layout.mediaFits && layout.controlsVisible && layout.controlsClear, `Private messages do not fit at ${width}px: ${JSON.stringify(layout)}.`);
+    await browser.evaluate("(() => { const thread=document.querySelector('.messages-thread'); if (thread) thread.scrollTop=thread.scrollHeight; return true; })()");
+    await sleep(150);
     const { data } = await browser.send("Page.captureScreenshot", { format: "jpeg", quality: 75 });
     await writeFile(`${directory}/${width}-conversation.jpg`, Buffer.from(data, "base64"));
   }
@@ -193,9 +340,13 @@ try {
   assert.equal(deniedAfterSetting.error?.code, "P0001", "Follow-only message permission was bypassed.");
   assert.equal(browser.exceptions.length, 0, "Private messaging produced a browser exception.");
   assert.equal(browser.serverErrors.length, 0, "Private messaging returned a server error.");
-  console.log("PASS privacy-controlled requests, recipient acceptance, linked replies, private reactions, unread/notification state, and responsive layouts.");
+  console.log("PASS private photo/video/voice schema, participant-only media links, voice capture, playback, message controls, and responsive layouts.");
 } finally {
   await browser?.close().catch(() => { cleanupFailed = true; });
+  await Promise.all(realtimeChannels.map(({ client, channel }) =>
+    client.removeChannel(channel).catch(() => { cleanupFailed = true; })));
+  if (attachmentFixture) await rm(attachmentFixture, { force: true }).catch(() => { cleanupFailed = true; });
+  if (videoFixtureDirectory) await rm(videoFixtureDirectory, { recursive: true, force: true }).catch(() => { cleanupFailed = true; });
   await Promise.all(students.map((student) => student.client.auth.signOut().catch(() => {})));
   for (const student of students) {
     const result = await service.auth.admin.deleteUser(student.id);

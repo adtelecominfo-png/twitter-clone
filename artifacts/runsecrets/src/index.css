@@ -505,6 +505,11 @@ body:has(input:focus, textarea:focus, select:focus) .floating-compose {
 .quote-card img { max-height: 280px; }
 .messages-page { display: flex; min-height: min(76dvh, 980px); min-width: 0; flex-direction: column; }
 .messages-page-heading,.messages-thread-header { display: flex; min-width: 0; align-items: center; gap: 12px; padding: 18px 20px; border-bottom: 1px solid var(--line); }
+.messages-thread-identity { display: grid; min-width: 0; flex: 1; gap: 3px; }
+.messages-presence { display: inline-flex; min-height: 12px; align-items: center; gap: 5px; color: #8f8999; font-size: 9px; }
+.messages-presence i { width: 6px; height: 6px; border-radius: 50%; background: #77717e; }
+.messages-presence.online { color: #c9ef7d; }
+.messages-presence.online i { background: #c7f36b; box-shadow: 0 0 10px rgba(199,243,107,.45); }
 .messages-page-heading { justify-content: space-between; }
 .messages-page-heading h1 { margin: 0; color: var(--ink); font-size: 21px; font-weight: 850; letter-spacing: -.045em; }
 .messages-page-heading p { margin-top: 5px; color: var(--muted); font-size: 11px; line-height: 1.55; }
@@ -524,8 +529,8 @@ body:has(input:focus, textarea:focus, select:focus) .floating-compose {
 .message-request-form { padding: 12px 20px 24px; }
 .message-request-form > label { color: #e0d8e8; font-size: 12px; font-weight: 800; }
 .message-request-form textarea { max-width: 680px; }
-.message-send { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: 8px; border-radius: 999px; background: #c7f36b; padding: 0 17px; color: #1b2011; font-size: 11px; font-weight: 900; }
-.message-send:disabled { cursor: wait; opacity: .45; }
+.message-send { display: inline-flex; min-height: 44px; flex: 0 0 auto; align-items: center; justify-content: center; gap: 8px; border-radius: 999px; background: #c7f36b; padding: 0 17px; color: #1b2011; font-size: 11px; font-weight: 900; }
+.message-send:disabled { cursor: not-allowed; opacity: .45; }
 .message-conversation-row { display: flex; min-width: 0; align-items: center; gap: 12px; padding: 15px 20px; border-bottom: 1px solid var(--line); }
 .message-conversation-row:hover { background: rgba(255,255,255,.025); }
 .message-conversation-row small { color: var(--muted); font-size: 11px; }
@@ -549,9 +554,16 @@ body:has(input:focus, textarea:focus, select:focus) .floating-compose {
 .message-line.theirs { justify-content: flex-start; }
 .message-bubble { width: fit-content; max-width: min(84%, 560px); min-width: 80px; overflow-wrap: anywhere; border: 1px solid rgba(255,255,255,.07); border-radius: 17px; background: rgba(255,255,255,.045); padding: 10px 12px 8px; color: #e1dae7; font-size: 12px; line-height: 1.6; }
 .message-line.mine .message-bubble { border-color: rgba(199,243,107,.13); background: rgba(199,243,107,.075); }
+.private-message-media { display: grid; max-width: min(100%, 420px); gap: 8px; margin-top: 7px; }
+.private-message-media img,.private-message-media video { display: block; width: 100%; max-height: 340px; border: 1px solid rgba(255,255,255,.08); border-radius: 12px; background: #09080d; object-fit: contain; }
+.private-message-voice { display: grid; gap: 6px; }
+.private-message-voice > span { display: inline-flex; align-items: center; gap: 6px; color: #ddd0f3; font-size: 10px; font-weight: 800; }
+.private-message-voice audio { display: block; width: min(300px, calc(100vw - 94px)); max-width: 100%; height: 40px; }
+.message-media-loading { margin-top: 6px; color: #a99eb5; font-size: 10px; }
 .message-author { margin-bottom: 4px; color: #d6c2ff; font-size: 10px; font-weight: 800; }
 .message-deleted { color: #91899c; font-style: italic; }
 .message-meta { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 6px; color: #81798d; font-size: 9px; }
+.message-delivery { display: inline-flex; align-items: center; gap: 3px; color: #a5bb83; font-size: 8px; }
 .message-meta button { display: grid; min-width: 30px; min-height: 30px; place-items: center; border-radius: 50%; color: #c9a2b5; }
 .message-meta button:hover { background: rgba(255,255,255,.06); }
 .message-reply-preview { display: grid; width: 100%; min-width: 0; gap: 2px; margin: 0 0 8px; border-left: 2px solid #b69aff; border-radius: 0 9px 9px 0; background: rgba(182,154,255,.08); padding: 6px 8px; text-align: left; }
@@ -579,8 +591,23 @@ body:has(input:focus, textarea:focus, select:focus) .floating-compose {
 .message-report-form button[type="submit"] { background: #f09dd3; color: #281a26; }
 .message-report-form button:disabled { opacity: .5; }
 .message-composer { display: flex; min-width: 0; flex-wrap: wrap; align-items: flex-end; gap: 9px; border-top: 1px solid var(--line); background: #100f15; padding: 13px 16px 18px; }
-.message-composer textarea { max-height: 180px; }
+.message-composer textarea { max-height: 180px; flex: 1 1 calc(100% - 100px); }
 .message-composer .messages-error { width: 100%; margin: 0; }
+.message-attachment-tools { display: flex; width: 100%; min-width: 0; flex-wrap: wrap; align-items: center; gap: 7px; }
+.message-attachment-button { display: inline-flex; min-height: 40px; flex: 0 0 auto; align-items: center; justify-content: center; gap: 7px; border: 1px solid rgba(255,255,255,.11); border-radius: 999px; padding: 0 12px; color: #d9c9f3; font-size: 10px; font-weight: 800; cursor: pointer; }
+.message-attachment-button:hover { border-color: rgba(182,154,255,.38); background: rgba(182,154,255,.08); }
+.message-attachment-button:focus-visible { outline: 2px solid #c7f36b; outline-offset: 2px; }
+.message-attachment-button:disabled,.message-attachment-button.is-disabled { cursor: not-allowed; opacity: .48; }
+.message-attachment-button.is-recording { border-color: rgba(255,138,161,.35); color: #ffb7c5; }
+.message-attachment-hint { flex: 1 1 100%; color: #898293; font-size: 9px; line-height: 1.5; }
+.message-attachment-preview { position: relative; display: grid; width: 100%; min-width: 0; grid-template-columns: minmax(0, 1fr) 36px; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 13px; background: rgba(255,255,255,.025); padding: 8px; color: #c8bdd4; font-size: 10px; }
+.message-attachment-preview img,.message-attachment-preview video { grid-column: 1 / -1; width: min(100%, 360px); max-height: 180px; border-radius: 9px; background: #09080d; object-fit: contain; }
+.message-attachment-preview audio { grid-column: 1 / -1; width: 100%; max-width: 360px; height: 40px; }
+.message-attachment-preview button { display: grid; width: 36px; height: 36px; grid-column: 2; grid-row: 1; place-items: center; border-radius: 50%; color: #dfb8cf; }
+.message-attachment-preview button:hover { background: rgba(255,255,255,.07); }
+.message-upload-progress { position: relative; display: flex; width: 100%; min-height: 20px; align-items: center; overflow: hidden; border: 1px solid rgba(182,154,255,.12); border-radius: 999px; background: rgba(255,255,255,.04); }
+.message-upload-progress > span { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: rgba(182,154,255,.3); transition: width .15s ease; }
+.message-upload-progress small { position: relative; z-index: 1; width: 100%; color: #eee4f7; font-size: 9px; text-align: center; }
 .stories-tray { min-width: 0; border-bottom: 1px solid var(--line); padding: 15px 18px 13px; }
 .stories-tray-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 11px; }
 .stories-tray-head h2 { color: var(--ink); font-size: 15px; font-weight: 900; letter-spacing: -.04em; }
@@ -825,6 +852,9 @@ html[data-reduce-motion="true"],html[data-reduce-motion="true"] * { scroll-behav
   .brandbar { display: none; }
   .shell-layout { display: block; }
   .conversation-layout { padding: 0 0 calc(148px + env(safe-area-inset-bottom)); }
+  .messages-thread-page { height: calc(100dvh - 82px - env(safe-area-inset-bottom)); min-height: 0; overflow: hidden; }
+  .messages-thread-page .messages-thread { min-height: 0; max-height: none; }
+  .messages-thread-page .message-composer { gap: 6px; padding: 8px 10px 10px; }
   .feed-frame { min-height: calc(100dvh - 60px); }
   .reference-page-header { top: 0; min-height: 54px; padding: 0 15px; }
   .reference-page-header h1 { font-size: 17px; }

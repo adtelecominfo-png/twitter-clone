@@ -4,6 +4,7 @@ create role anon nologin;
 create role authenticated nologin;
 create schema auth;
 create schema storage;
+create schema realtime;
 create table auth.users (
   id uuid primary key,
   email text,
@@ -25,11 +26,25 @@ create table storage.buckets (
 create table storage.objects (
   id uuid primary key default gen_random_uuid(),
   bucket_id text references storage.buckets(id),
-  name text not null
+  name text not null,
+  metadata jsonb not null default '{}'::jsonb
 );
 create function storage.foldername(name text) returns text[] language sql immutable as $$
   select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1)-1]
 $$;
+create table realtime.messages (
+  id bigserial primary key,
+  topic text not null,
+  extension text not null,
+  payload jsonb not null default '{}'::jsonb
+);
+create function realtime.topic() returns text language sql stable as $$
+  select nullif(current_setting('realtime.topic', true), '')
+$$;
+alter table realtime.messages enable row level security;
+grant usage on schema realtime to authenticated;
+grant select, insert on realtime.messages to authenticated;
+grant usage, select on sequence realtime.messages_id_seq to authenticated;
 alter table storage.objects enable row level security;
 grant usage on schema public, auth, storage to anon, authenticated;
 grant select, insert, delete on storage.objects to authenticated;
