@@ -79,7 +79,10 @@ begin
   exception when insufficient_privilege then null;
   end;
 end $$;
-insert into storage.objects(bucket_id,name) values('post-media','22222222-2222-4222-8222-222222222222/own.png');
+insert into storage.objects(bucket_id,name,metadata) values(
+  'post-media','22222222-2222-4222-8222-222222222222/own.png',
+  '{"mimetype":"image/png","size":1024}'::jsonb
+);
 
 \echo 'Checking recipient notifications and confidential reporting'
 set request.jwt.claim.sub = '11111111-1111-4111-8111-111111111111';

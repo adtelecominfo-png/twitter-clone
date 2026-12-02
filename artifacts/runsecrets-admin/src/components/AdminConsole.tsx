@@ -259,7 +259,12 @@ function Reports({ role }: { role: AdminRole }) {
       .catch((reason) => { if (active) setError(errorMessage(reason)); });
     const privatePath = selected.story_id ? selected.story_media_path : selected.post_media_path;
     if (privatePath) {
-      supabase.storage.from(selected.story_id ? 'story-media' : 'protected-post-media')
+      const bucket = selected.story_id
+        ? 'story-media'
+        : privatePath.split('/').length === 3
+          ? 'private-community-media'
+          : 'protected-post-media';
+      supabase.storage.from(bucket)
         .createSignedUrl(privatePath, 300)
         .then(({ data, error: storageError }) => {
           if (!active) return;
@@ -403,7 +408,7 @@ function Reports({ role }: { role: AdminRole }) {
                 <div className="content-head"><span>REPORTED CONTENT</span>{(selected.target_type === 'message' ? selected.message_moderation_status : selected.story_id ? selected.story_moderation_status : selected.post_moderation_status) && <span className={`visibility-pill ${selected.target_type === 'message' ? selected.message_moderation_status : selected.story_id ? selected.story_moderation_status : selected.post_moderation_status}`}>{selected.target_type === 'message' ? selected.message_moderation_status : selected.story_id ? selected.story_moderation_status : selected.post_moderation_status}</span>}</div>
                 {(selected.target_type === 'message' ? selected.message_body : selected.story_id ? selected.story_body || selected.story_caption : selected.post_body) ? <p>{selected.target_type === 'message' ? selected.message_body : selected.story_id ? selected.story_body || selected.story_caption : selected.post_body}</p> : <p className="muted-copy">This content is unavailable or was removed.</p>}
                 {selected.story_id && selected.story_body && selected.story_caption && <p>{selected.story_caption}</p>}
-                {mediaPreview && selected.story_kind === 'video' ? <video className="report-media" src={mediaPreview} controls playsInline aria-label="Video attached to the reported story" /> : mediaPreview && <img className="report-media" src={mediaPreview} alt={`Media attached to the reported ${selected.story_id ? 'story' : 'post'}`} />}
+                {mediaPreview && (selected.story_kind === 'video' || /\.(mp4|webm|mov)(?:[?#]|$)/i.test(selected.post_media_url || selected.post_media_path || '')) ? <video className="report-media" src={mediaPreview} controls playsInline preload="metadata" aria-label={`Video attached to the reported ${selected.story_id ? 'story' : 'post'}`} /> : mediaPreview && <img className="report-media" src={mediaPreview} alt={`Media attached to the reported ${selected.story_id ? 'story' : 'post'}`} />}
               </div>
               {role === 'admin' && selected.status === 'pending' && moderators.length > 0 && (
                 <label className="field-label assignment-field">

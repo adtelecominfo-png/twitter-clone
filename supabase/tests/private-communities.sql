@@ -12,6 +12,17 @@ select public.create_community_with_visibility(
   'Keep screenshots and personal details out.','private'
 ) as community_id \gset
 set app.private_community_id = :'community_id';
+insert into storage.objects(bucket_id,name,metadata)
+values('private-community-media',
+  current_setting('app.private_community_id')||'/'||auth.uid()||'/community-video.mp4',
+  '{"mimetype":"video/mp4","size":1024}'::jsonb);
+insert into public.posts(author_id,body,community_id,media_path,media_type)
+values(auth.uid(),'A protected community video.',
+  current_setting('app.private_community_id')::uuid,
+  current_setting('app.private_community_id')||'/'||auth.uid()||'/community-video.mp4',
+  'video')
+returning id as private_video_post_id \gset
+set app.private_video_post_id = :'private_video_post_id';
 insert into public.posts(author_id,body,community_id)
 values (auth.uid(),'Private planning note.',current_setting('app.private_community_id')::uuid)
 returning id as private_post_id \gset
@@ -36,6 +47,10 @@ begin
   if exists(select 1 from public.posts
     where id=current_setting('app.private_post_id')::uuid) then
     raise exception 'A non-member read a private community post';
+  end if;
+  if exists(select 1 from public.posts
+    where id=current_setting('app.private_video_post_id')::uuid) then
+    raise exception 'A non-member read a private community video post';
   end if;
   if exists(select 1 from public.get_poll_details(
     array[current_setting('app.private_poll_id')::uuid])) then
@@ -102,6 +117,15 @@ begin
     where id=current_setting('app.private_post_id')::uuid) then
     raise exception 'An approved member could not read private posts';
   end if;
+  if not exists(select 1 from public.posts
+    where id=current_setting('app.private_video_post_id')::uuid and media_type='video') then
+    raise exception 'An approved member could not read private video posts';
+  end if;
+  if not exists(select 1 from storage.objects
+    where bucket_id='private-community-media'
+      and name=current_setting('app.private_community_id')||'/d7d7d7d7-d7d7-47d7-87d7-d7d7d7d7d7d7/community-video.mp4') then
+    raise exception 'A community member could not read its protected video';
+  end if;
   if not exists(select 1 from public.get_poll_details(
     array[current_setting('app.private_poll_id')::uuid])) then
     raise exception 'An approved member could not read private poll details';
@@ -126,9 +150,10 @@ begin
     if sqlerrm='Private post accepted a public quote' then raise; end if;
   end;
 end $$;
-insert into storage.objects(bucket_id,name)
+insert into storage.objects(bucket_id,name,metadata)
 values('private-community-media',
-  current_setting('app.private_community_id')||'/'||auth.uid()||'/private.jpg');
+  current_setting('app.private_community_id')||'/'||auth.uid()||'/private.jpg',
+  '{"mimetype":"image/jpeg","size":1024}'::jsonb);
 do $$
 begin
   if not exists(select 1 from storage.objects

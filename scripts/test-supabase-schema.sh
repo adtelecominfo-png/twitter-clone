@@ -41,6 +41,8 @@ psql "${psql_args[@]}" -f "$root/supabase/migrations/202612010018_story_report_t
 psql "${psql_args[@]}" -f "$root/supabase/migrations/202612010019_student_verification_review.sql" >/dev/null
 psql "${psql_args[@]}" -f "$root/supabase/migrations/202612010020_change_student_handle.sql" >/dev/null
 psql "${psql_args[@]}" -f "$root/supabase/migrations/202612010021_account_restriction_appeals.sql" >/dev/null
+psql "${psql_args[@]}" -f "$root/supabase/migrations/202612020022_video_post_media.sql" >/dev/null
+psql "${psql_args[@]}" -f "$root/supabase/migrations/202612020023_restore_post_media_uploads.sql" >/dev/null
 psql "${psql_args[@]}" -f "$root/supabase/tests/short-handles.sql"
 psql "${psql_args[@]}" -c "delete from auth.users where id = '33333333-3333-4333-8333-333333333333';" >/dev/null
 psql "${psql_args[@]}" -f "$root/supabase/tests/access-control.sql"
@@ -53,6 +55,7 @@ psql "${psql_args[@]}" -f "$root/supabase/tests/private-messages.sql"
 psql "${psql_args[@]}" -f "$root/supabase/tests/student-stories.sql"
 psql "${psql_args[@]}" -f "$root/supabase/tests/community-features.sql"
 psql "${psql_args[@]}" -f "$root/supabase/tests/private-communities.sql"
+psql "${psql_args[@]}" -f "$root/supabase/tests/post-video-media.sql"
 psql "${psql_args[@]}" -f "$root/supabase/tests/moderation-admin.sql"
 psql "${psql_args[@]}" -f "$root/supabase/tests/student-verification.sql"
 psql "${psql_args[@]}" -f "$root/supabase/tests/student-handles-change.sql"

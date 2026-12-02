@@ -11,7 +11,7 @@ export { isSupabaseConfigured };
 const SessionContext = createContext(null);
 const publicProfile = "id,username,display_name,avatar_seed,bio,school,student_verified,created_at";
 const ownProfileFields = `${publicProfile},handle_changed_at`;
-const postFields = `id,author_id,body,category,content_warning,media_url,media_path,community_id,is_quote,quote_post_id,created_at,author:profiles!posts_author_id_fkey(${publicProfile}),community:communities!posts_community_id_fkey(name,slug,visibility),likes(user_id),bookmarks(user_id),reposts(user_id),comments(count)`;
+const postFields = `id,author_id,body,category,content_warning,media_url,media_path,media_type,community_id,is_quote,quote_post_id,created_at,author:profiles!posts_author_id_fkey(${publicProfile}),community:communities!posts_community_id_fkey(name,slug,visibility),likes(user_id),bookmarks(user_id),reposts(user_id),comments(count)`;
 const accountPreferenceFields = "private_account,show_sensitive_content,notify_likes,notify_comments,notify_follows,notify_reposts,notify_messages,message_permission,story_visibility,notify_stories,reduce_motion";
 export const defaultAccountPreferences = Object.freeze({
   private_account: false,
@@ -321,11 +321,11 @@ export function useCreatePost() {
   return useMutation({
     mutationFn: async ({ body, category = "post", content_warning = "", file, pollOptions = [], pollDurationHours = 24, quotedPostId = null, communityId = null, communityVisibility = "public" }) => {
       const userId = requireUser(user);
-      if (!body?.trim() && !file) throw new Error("Write something or attach an image.");
+      if (!body?.trim() && !file) throw new Error("Write something or attach media.");
       if (body?.length > 2000) throw new Error("Keep your post within 2,000 characters.");
       const db = requireSupabase();
       if (quotedPostId) {
-        if (file) throw new Error("Remove the photo before publishing a quote.");
+        if (file) throw new Error("Remove the attachment before publishing a quote.");
         if (!body?.trim()) throw new Error("Add your own thought before quoting a post.");
         const id = unwrap(await db.rpc("create_quote_post", {
           post_body: body.trim(),
@@ -337,7 +337,7 @@ export function useCreatePost() {
       if (category === "poll") {
         const labels = pollOptions.map((option) => option.trim());
         if (!body?.trim()) throw new Error("Add a question before publishing your poll.");
-        if (file) throw new Error("Polls use text choices; remove the photo before publishing.");
+        if (file) throw new Error("Polls use text choices; remove the attachment before publishing.");
         if (labels.length < 2 || labels.length > 4 || labels.some((label) => !label || label.length > 80)) {
           throw new Error("Add two to four poll choices, each no longer than 80 characters.");
         }
@@ -355,28 +355,41 @@ export function useCreatePost() {
       }
       let media_url = null;
       let media_path = null;
+      let media_type = null;
       let uploadedPath = null;
       let mediaBucket = "post-media";
       if (file) {
-        const allowed = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" };
-        if (!allowed[file.type]) throw new Error("Choose a JPG, PNG, WebP, or GIF image.");
-        if (file.size > 5 * 1024 * 1024) throw new Error("Images must be smaller than 5 MB.");
+        const allowed = {
+          "image/jpeg": { extension: "jpg", mediaType: "image", maxBytes: 5 * 1024 * 1024 },
+          "image/png": { extension: "png", mediaType: "image", maxBytes: 5 * 1024 * 1024 },
+          "image/webp": { extension: "webp", mediaType: "image", maxBytes: 5 * 1024 * 1024 },
+          "image/gif": { extension: "gif", mediaType: "image", maxBytes: 5 * 1024 * 1024 },
+          "video/mp4": { extension: "mp4", mediaType: "video", maxBytes: 50 * 1024 * 1024 },
+          "video/webm": { extension: "webm", mediaType: "video", maxBytes: 50 * 1024 * 1024 },
+          "video/quicktime": { extension: "mov", mediaType: "video", maxBytes: 50 * 1024 * 1024 },
+        };
+        const media = allowed[file.type];
+        if (!media) throw new Error("Choose a JPG, PNG, WebP, GIF, MP4, WebM, or MOV file.");
+        if (file.size > media.maxBytes) {
+          throw new Error(media.mediaType === "video" ? "Videos must be 50 MB or smaller." : "Images must be 5 MB or smaller.");
+        }
+        media_type = media.mediaType;
         const privateCommunity = communityId && communityVisibility === "private";
         uploadedPath = privateCommunity
-          ? `${communityId}/${userId}/${crypto.randomUUID()}.${allowed[file.type]}`
-          : `${userId}/${crypto.randomUUID()}.${allowed[file.type]}`;
+          ? `${communityId}/${userId}/${crypto.randomUUID()}.${media.extension}`
+          : `${userId}/${crypto.randomUUID()}.${media.extension}`;
         const { data: preference, error: preferenceError } = await db.from("account_preferences")
           .select("private_account").eq("user_id", userId).maybeSingle();
         if (preferenceError) throw new Error(preferenceError.message);
         const privateAccount = Boolean(preference?.private_account);
         mediaBucket = privateCommunity ? "private-community-media" : privateAccount ? "protected-post-media" : "post-media";
         unwrap(await db.storage.from(mediaBucket).upload(uploadedPath, file, { contentType: file.type, upsert: false }));
-        if (privateAccount) media_path = uploadedPath;
+        if (privateAccount || privateCommunity) media_path = uploadedPath;
         else media_url = db.storage.from(mediaBucket).getPublicUrl(uploadedPath).data.publicUrl;
       }
       const result = await db.from("posts").insert({
         author_id: userId, body: body?.trim() || "", category,
-        content_warning: content_warning?.trim() || null, media_url, media_path, community_id: communityId,
+        content_warning: content_warning?.trim() || null, media_url, media_path, media_type, community_id: communityId,
       }).select("id").single();
       if (result.error) {
         if (uploadedPath) {
