@@ -88,6 +88,16 @@ export async function openPreviewBrowser(base) {
         })()`);
         await sleep(80);
       },
+      async setFileInputFiles(selector, files) {
+        await send("DOM.enable");
+        const { root } = await send("DOM.getDocument", { depth: -1 });
+        const { nodeId } = await send("DOM.querySelector", { nodeId: root.nodeId, selector });
+        assert(nodeId, `File input not found: ${selector}`);
+        await send("DOM.setFileInputFiles", {
+          nodeId,
+          files: Array.isArray(files) ? files : [files],
+        });
+      },
     };
   } catch (error) {
     await close();

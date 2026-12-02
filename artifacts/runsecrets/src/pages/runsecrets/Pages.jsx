@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { FiArrowLeft, FiArrowUpRight, FiBell, FiCheck, FiLock, FiLogOut, FiPlus, FiSearch, FiSettings, FiShield, FiTrash2, FiUserCheck, FiUserX, FiUsers, FiVolumeX, FiZap, FiMessageCircle } from "react-icons/fi";
-import { useAuthActions, useChangeStudentHandle, useCommunities, useCommunityBySlug, useCommunityJoinRequests, useCommunityMembership, useCreateCommunity, useDeleteStudentAccount, useFeed, useFollow, useMyAccountRestrictionAppeal, useNotifications, usePeople, useReadNotifications, useResolveCommunityJoinRequest, useSession, useSetUserSafetyRelation, useSubmitAccountRestrictionAppeal, useUpdateCommunity, useUpdateProfile } from "../../hooks/runsecrets";
+import { useAuthActions, useChangeStudentHandle, useCommunities, useCommunityBySlug, useCommunityJoinRequests, useCommunityMembership, useCreateCommunity, useDeleteStudentAccount, useFeed, useFollow, useMyAccountRestrictionAppeal, useNotifications, usePeople, useProfile, useReadNotifications, useResolveCommunityJoinRequest, useSession, useSetUserSafetyRelation, useSubmitAccountRestrictionAppeal, useUpdateCommunity, useUpdateProfile } from "../../hooks/runsecrets";
 import useBackendStatus from "../../hooks/useBackendStatus";
 import Avatar from "../../components/runsecrets/Avatar";
 import Brand from "../../components/runsecrets/Brand";
@@ -30,18 +30,19 @@ export function FeedPage({ mode, title, subtitle, category }) {
 export function ExplorePage() {
   const [query, setQuery] = useState("");
   const { data: people, isLoading: peopleLoading, error: peopleError } = usePeople(query.trim());
-  const { data: posts, isLoading: postsLoading, error: postsError } = useFeed({ search: query.trim() });
   const [tab, setTab] = useState("voices");
+  const mediaType = tab === "images" || tab === "videos" ? (tab === "images" ? "image" : "video") : null;
+  const { data: posts, isLoading: postsLoading, error: postsError } = useFeed({ search: query.trim(), mediaType });
   const anyLoading = peopleLoading || postsLoading;
   return <><header className={`${pageTop} explore-page-header`}><h1 className="font-display">Explore</h1>
     <label className="field explore-search flex items-center gap-3 px-4 py-3"><FiSearch className="shrink-0 text-[#aa91d7]"/><input value={query} onChange={(e) => setQuery(e.target.value)} className="w-full bg-transparent text-sm outline-none placeholder:text-[#777083]" placeholder="Search people or posts" aria-label="Search posts and people"/>{query && <button type="button" onClick={() => setQuery("")} className="min-h-11 text-xs text-[#b9a5d9]">Clear</button>}</label>
-    <div className="explore-tabs" role="tablist" aria-label="Search results"><button role="tab" aria-selected={tab === "voices"} onClick={() => setTab("voices")} className={tab === "voices" ? "active" : ""}>People</button><button role="tab" aria-selected={tab === "thoughts"} onClick={() => setTab("thoughts")} className={tab === "thoughts" ? "active" : ""}>Posts</button></div>
+    <div className="explore-tabs" role="tablist" aria-label="Explore results"><button role="tab" aria-selected={tab === "voices"} onClick={() => setTab("voices")} className={tab === "voices" ? "active" : ""}>People</button><button role="tab" aria-selected={tab === "thoughts"} onClick={() => setTab("thoughts")} className={tab === "thoughts" ? "active" : ""}>Posts</button><button role="tab" aria-selected={tab === "images"} onClick={() => setTab("images")} className={tab === "images" ? "active" : ""}>Images</button><button role="tab" aria-selected={tab === "videos"} onClick={() => setTab("videos")} className={tab === "videos" ? "active" : ""}>Videos</button></div>
   </header>
   {anyLoading && <div className="animate-pulse space-y-4 p-6"><div className="h-14 rounded-2xl bg-white/[.06]"/><div className="h-14 rounded-2xl bg-white/[.06]"/></div>}
   {(peopleError || postsError) && <p role="alert" className="p-6 text-sm text-[#ff9caa]">Search isn’t feeling it right now. Please try again.</p>}
   {!anyLoading && !peopleError && !postsError && tab === "voices" && (people || []).map((person) => <PersonRow key={person.id} person={person}/>)}
-  {!anyLoading && !peopleError && !postsError && tab === "thoughts" && (posts || []).map((post) => <PostCard key={post.id} post={post}/>)}
-  {!anyLoading && !peopleError && !postsError && !(tab === "voices" ? people?.length : posts?.length) && <div className="px-7 py-16 text-center"><div className="font-display text-xl font-extrabold tracking-[-.05em]">{query.trim() ? "No results yet." : "Find a campus voice."}</div><p className="mt-2 text-sm text-[#91899c]">{query.trim() ? "Try a different phrase or handle." : "Search people or conversations to get started."}</p></div>}
+  {!anyLoading && !peopleError && !postsError && tab !== "voices" && (posts || []).map((post) => <PostCard key={post.id} post={post}/>)}
+  {!anyLoading && !peopleError && !postsError && !(tab === "voices" ? people?.length : posts?.length) && <div className="px-7 py-16 text-center"><div className="font-display text-xl font-extrabold tracking-[-.05em]">{query.trim() ? "No results yet." : tab === "voices" ? "Find a campus voice." : tab === "images" ? "No photos in the feed yet." : tab === "videos" ? "No videos in the feed yet." : "No posts yet."}</div><p className="mt-2 text-sm text-[#91899c]">{query.trim() ? "Try a different phrase or handle." : tab === "voices" ? "Search people or conversations to get started." : "Check back when campus has something to share."}</p></div>}
   </>;
 }
 

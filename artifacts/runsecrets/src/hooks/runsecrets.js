@@ -1,11 +1,12 @@
 import { createContext, createElement, useContext, useEffect, useState } from "react";
 import { legacyProfileId } from "../lib/profile-handle";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getAuthProviders, isSupabaseConfigured, requireSupabase, supabase, unwrap } from "../lib/supabase";
+import { getAuthProviders, isSupabaseConfigured, requireSupabase, supabase, unwrap, uploadStorageFile } from "../lib/supabase";
 import { requireDatabaseReady } from "../lib/database-readiness";
 import useBackendStatus from "./useBackendStatus";
 import { safeNextPath } from "../lib/auth-navigation";
 import { getActivityScore } from "../lib/post-metrics";
+import { inspectPostMediaFile, isVideoPostMedia } from "../lib/post-media";
 
 export { isSupabaseConfigured };
 const SessionContext = createContext(null);
@@ -31,9 +32,9 @@ async function resolvePostMedia(db, posts) {
   return Promise.all(posts.map(async (post) => {
     if (!post.media_path) return post;
     const bucket = post.community?.visibility === "private" ? "private-community-media" : "protected-post-media";
-    const ttl = post.community?.visibility === "private" ? 5 * 60 : 60 * 60;
+    const ttl = 60 * 60;
     const { data, error } = await db.storage.from(bucket).createSignedUrl(post.media_path, ttl);
-    if (error) throw new Error("A protected post image could not be opened.");
+    if (error) throw new Error("Protected post media could not be opened.");
     return { ...post, display_media_url: data.signedUrl };
   }));
 }
@@ -279,11 +280,11 @@ function requireUser(user) {
   return user.id;
 }
 
-export function useFeed({ mode = "latest", search = "", authorId = null, category = null, communityId = null } = {}) {
+export function useFeed({ mode = "latest", search = "", authorId = null, category = null, communityId = null, mediaType = null } = {}) {
   const { user } = useSession();
   const backend = useBackendStatus();
   const query = useQuery({
-    queryKey: ["feed", user?.id, mode, search, authorId, category, communityId],
+    queryKey: ["feed", user?.id, mode, search, authorId, category, communityId, mediaType],
     enabled: backend.status === "ready",
     queryFn: async () => {
       const db = requireSupabase();
@@ -291,6 +292,11 @@ export function useFeed({ mode = "latest", search = "", authorId = null, categor
       if (authorId) query = query.eq("author_id", authorId);
       if (category) query = query.eq("category", category);
       if (communityId) query = query.eq("community_id", communityId);
+      if (mediaType === "video") {
+        query = query.or("media_url.ilike.%.mp4,media_url.ilike.%.webm,media_path.ilike.%.mp4,media_path.ilike.%.webm");
+      } else if (mediaType === "image") {
+        query = query.or("media_url.not.is.null,media_path.not.is.null");
+      }
       if (search.trim()) query = query.ilike("body", `%${search.trim().replace(/[%_\\]/g, "\\$&")}%`);
       if (mode === "following") {
         if (!user) return [];
@@ -304,7 +310,8 @@ export function useFeed({ mode = "latest", search = "", authorId = null, categor
         if (!saved.length) return [];
         query = query.in("id", saved.map((row) => row.post_id));
       }
-      const rows = unwrap(await query.order("created_at", { ascending: false }).limit(50));
+      let rows = unwrap(await query.order("created_at", { ascending: false }).limit(50));
+      if (mediaType === "image") rows = rows.filter((post) => !isVideoPostMedia(post));
       if (mode === "trending") rows.sort((a, b) => getActivityScore(b) - getActivityScore(a));
       return resolvePostDetails(db, rows);
     },
@@ -319,13 +326,13 @@ export function useCreatePost() {
   const { user } = useSession();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async ({ body, category = "post", content_warning = "", file, pollOptions = [], pollDurationHours = 24, quotedPostId = null, communityId = null, communityVisibility = "public" }) => {
+    mutationFn: async ({ body, category = "post", content_warning = "", file, onUploadProgress, pollOptions = [], pollDurationHours = 24, quotedPostId = null, communityId = null, communityVisibility = "public" }) => {
       const userId = requireUser(user);
-      if (!body?.trim() && !file) throw new Error("Write something or attach an image.");
+      if (!body?.trim() && !file) throw new Error("Write something or attach a photo or video.");
       if (body?.length > 2000) throw new Error("Keep your post within 2,000 characters.");
       const db = requireSupabase();
       if (quotedPostId) {
-        if (file) throw new Error("Remove the photo before publishing a quote.");
+        if (file) throw new Error("Remove the media before publishing a quote.");
         if (!body?.trim()) throw new Error("Add your own thought before quoting a post.");
         const id = unwrap(await db.rpc("create_quote_post", {
           post_body: body.trim(),
@@ -337,7 +344,7 @@ export function useCreatePost() {
       if (category === "poll") {
         const labels = pollOptions.map((option) => option.trim());
         if (!body?.trim()) throw new Error("Add a question before publishing your poll.");
-        if (file) throw new Error("Polls use text choices; remove the photo before publishing.");
+        if (file) throw new Error("Polls use text choices; remove the media before publishing.");
         if (labels.length < 2 || labels.length > 4 || labels.some((label) => !label || label.length > 80)) {
           throw new Error("Add two to four poll choices, each no longer than 80 characters.");
         }
@@ -357,34 +364,41 @@ export function useCreatePost() {
       let media_path = null;
       let uploadedPath = null;
       let mediaBucket = "post-media";
-      if (file) {
-        const allowed = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" };
-        if (!allowed[file.type]) throw new Error("Choose a JPG, PNG, WebP, or GIF image.");
-        if (file.size > 5 * 1024 * 1024) throw new Error("Images must be smaller than 5 MB.");
-        const privateCommunity = communityId && communityVisibility === "private";
-        uploadedPath = privateCommunity
-          ? `${communityId}/${userId}/${crypto.randomUUID()}.${allowed[file.type]}`
-          : `${userId}/${crypto.randomUUID()}.${allowed[file.type]}`;
-        const { data: preference, error: preferenceError } = await db.from("account_preferences")
-          .select("private_account").eq("user_id", userId).maybeSingle();
-        if (preferenceError) throw new Error(preferenceError.message);
-        const privateAccount = Boolean(preference?.private_account);
-        mediaBucket = privateCommunity ? "private-community-media" : privateAccount ? "protected-post-media" : "post-media";
-        unwrap(await db.storage.from(mediaBucket).upload(uploadedPath, file, { contentType: file.type, upsert: false }));
-        if (privateAccount) media_path = uploadedPath;
-        else media_url = db.storage.from(mediaBucket).getPublicUrl(uploadedPath).data.publicUrl;
-      }
-      const result = await db.from("posts").insert({
-        author_id: userId, body: body?.trim() || "", category,
-        content_warning: content_warning?.trim() || null, media_url, media_path, community_id: communityId,
-      }).select("id").single();
-      if (result.error) {
-        if (uploadedPath) {
-          await db.storage.from(mediaBucket).remove([uploadedPath]);
+      let privateCommunity = false;
+      let privateAccount = false;
+      try {
+        if (file) {
+          const validation = inspectPostMediaFile(file);
+          if (!validation.valid) throw new Error(validation.message);
+          privateCommunity = Boolean(communityId && communityVisibility === "private");
+          uploadedPath = privateCommunity
+            ? `${communityId}/${userId}/${crypto.randomUUID()}.${validation.extension}`
+            : `${userId}/${crypto.randomUUID()}.${validation.extension}`;
+          const { data: preference, error: preferenceError } = await db.from("account_preferences")
+            .select("private_account").eq("user_id", userId).maybeSingle();
+          if (preferenceError) throw new Error(preferenceError.message);
+          privateAccount = Boolean(preference?.private_account);
+          mediaBucket = privateCommunity ? "private-community-media" : privateAccount ? "protected-post-media" : "post-media";
+          onUploadProgress?.(0);
+          await uploadStorageFile(mediaBucket, uploadedPath, file, onUploadProgress);
+          if (privateCommunity || privateAccount) media_path = uploadedPath;
+          else media_url = db.storage.from(mediaBucket).getPublicUrl(uploadedPath).data.publicUrl;
         }
-        throw new Error(result.error.message);
+        const result = await db.from("posts").insert({
+          author_id: userId, body: body?.trim() || "", category,
+          content_warning: content_warning?.trim() || null, media_url, media_path, community_id: communityId,
+        }).select("id").single();
+        if (result.error) throw new Error(result.error.message);
+        return result.data;
+      } catch (error) {
+        if (uploadedPath) {
+          const cleanup = await db.storage.from(mediaBucket).remove([uploadedPath]);
+          if (cleanup.error) {
+            throw new Error(`${error.message} The temporary media could not be removed; contact support if it remains visible.`);
+          }
+        }
+        throw error;
       }
-      return result.data;
     },
     onSuccess: () => client.invalidateQueries({ queryKey: ["feed"] }),
   });

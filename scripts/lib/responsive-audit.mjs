@@ -89,15 +89,15 @@ export async function captureResponsiveAudit(browser, { postId, otherPostId, use
         const transfer=new DataTransfer();transfer.items.add(new File([bytes],'temporary-long-image-name-'.repeat(6)+'.png',{type:'image/png'}));
         const input=document.querySelector('input[type=file]');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));
       })()`);
-      await browser.waitFor("document.querySelector('[aria-label=\"Remove attached image\"]')!==null","image draft");
-      await browser.evaluate("document.querySelector('[aria-label=\"Remove attached image\"]').scrollIntoView({block:'center'})");
+      await browser.waitFor("document.querySelector('[aria-label=\"Remove attached media\"]')!==null","image draft");
+      await browser.evaluate("document.querySelector('[aria-label=\"Remove attached media\"]').scrollIntoView({block:'center'})");
       await sleep(500);
-      const attachmentFits = await browser.evaluate("(()=>{const b=document.querySelector('[aria-label=\"Remove attached image\"]'),r=b.getBoundingClientRect();return r.width>=44&&r.height>=44&&r.right<=innerWidth&&b.parentElement.scrollWidth<=b.parentElement.clientWidth})()");
+       const attachmentFits = await browser.evaluate("(()=>{const b=document.querySelector('[aria-label=\"Remove attached media\"]'),r=b.getBoundingClientRect();return r.width>=44&&r.height>=44&&r.right<=innerWidth&&b.parentElement.scrollWidth<=b.parentElement.clientWidth})()");
       assert(attachmentFits,"Long image filename or removal control does not fit");
       const attachment=await browser.send("Page.captureScreenshot",{format:"jpeg",quality:70});
       await writeFile(`${directory}/${width}-image-draft.jpg`,Buffer.from(attachment.data,"base64"));
-      await browser.evaluate("document.querySelector('[aria-label=\"Remove attached image\"]').click()");
-      await browser.waitFor("document.querySelector('[aria-label=\"Remove attached image\"]')===null","remove draft image");
+      await browser.evaluate("document.querySelector('[aria-label=\"Remove attached media\"]').click()");
+      await browser.waitFor("document.querySelector('[aria-label=\"Remove attached media\"]')===null","remove draft image");
     }
   }
   await browser.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 390, deviceScaleFactor: 1, mobile: true });

@@ -6,6 +6,7 @@ import Avatar from "./Avatar";
 import PollWidget from "./PollWidget";
 import QuoteCard from "./QuoteCard";
 import { getCommentCount } from "../../lib/post-metrics";
+import { isVideoPostMedia } from "../../lib/post-media";
 
 const countLabel = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 
@@ -59,7 +60,8 @@ export default function PostCard({ post, detail = false }) {
       body: showContent ? post.body : null,
       category: post.category,
       content_warning: post.content_warning,
-      media_url: post.media_url,
+       media_url: post.display_media_url || post.media_url,
+       media_path: post.media_path,
       is_quote: post.is_quote,
       poll: post.poll,
       author: post.author,
@@ -68,7 +70,8 @@ export default function PostCard({ post, detail = false }) {
   };
   const imageAlt = `Image posted by ${author.display_name || author.username || "a campus member"}`;
   const imageUrl = post.display_media_url || post.media_url;
-  return <article id={`post-${post.id}`} onClick={(event) => { if (!detail && !event.target.closest("a,button,input,textarea,select,label,[role=dialog]")) navigate(`/post/${post.id}`); }} className={`post-row relative min-w-0 border-b border-white/[.07] px-4 py-5 transition-colors hover:bg-white/[.012] sm:px-6 ${detail ? "post-detail" : "cursor-pointer"}`}>
+  const videoPost = isVideoPostMedia(post);
+  return <article id={`post-${post.id}`} onClick={(event) => { if (!detail && !event.target.closest("a,button,input,textarea,select,label,video,audio,[role=dialog]")) navigate(`/post/${post.id}`); }} className={`post-row relative min-w-0 border-b border-white/[.07] px-4 py-5 transition-colors hover:bg-white/[.012] sm:px-6 ${detail ? "post-detail" : "cursor-pointer"}`}>
     <div className={detail ? "post-detail-layout" : "flex gap-3"}>
       <Link to={author.username ? `/profile/${author.username}` : "/explore"} aria-label={`View ${author.display_name || author.username || "member"}'s profile`}><Avatar profile={author}/></Link>
       <div className={detail ? "post-detail-content" : "min-w-0 flex-1"}>
@@ -89,7 +92,9 @@ export default function PostCard({ post, detail = false }) {
          </div>}
           {post.content_warning && !showContent ? <button onClick={() => setOpenedWarning(true)} className="warning-box mt-3 flex w-full items-center justify-between gap-2 rounded-2xl px-4 py-3 text-left text-sm text-[#efb0d7]"><span className="min-w-0 break-words">{post.content_warning}. Open anyway?</span><FiChevronDown className="shrink-0"/></button> : <Link to={`/post/${post.id}`} className="mt-3 block"><p className="whitespace-pre-wrap break-words text-[14px] leading-[1.75] text-[#e7e1ed]">{post.body}</p></Link>}
           {post.is_quote && showContent && <QuoteCard isQuote quotedPostId={post.quote_post_id} quotedPost={post.quoted_post}/>}
-         {imageUrl && showContent && <Link to={`/post/${post.id}`} className="mt-3 block"><img src={imageUrl} alt={imageAlt} loading="lazy" className="max-h-[420px] w-full rounded-[20px] border border-white/[.06] object-cover"/></Link>}
+          {imageUrl && showContent && (videoPost
+            ? <video src={imageUrl} controls playsInline preload="metadata" aria-label={`Video posted by ${author.display_name || author.username || "a campus member"}`} className="mt-3 max-h-[420px] w-full rounded-[20px] border border-white/[.06] bg-black object-contain"/>
+            : <Link to={`/post/${post.id}`} className="mt-3 block"><img src={imageUrl} alt={imageAlt} loading="lazy" className="max-h-[420px] w-full rounded-[20px] border border-white/[.06] object-cover"/></Link>)}
           {post.category === "poll" && showContent && <PollWidget postId={post.id} poll={post.poll}/>}
          {detail && <p className="post-detail-date">{new Date(post.created_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</p>}
           {detail && <div className="post-detail-totals"><span><b>{countLabel.format(commentCount)}</b> replies</span><span><b>{countLabel.format(post.reposts?.length || 0)}</b> reposts</span><span><b>{countLabel.format(quoteCount)}</b> quotes</span><span><b>{countLabel.format(post.likes?.length || 0)}</b> likes</span></div>}
